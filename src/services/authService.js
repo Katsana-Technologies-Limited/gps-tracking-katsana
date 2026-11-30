@@ -12,7 +12,7 @@ export const useVtsAuth = () => {
       const res = await axiosUrl.get("/api/vts/verify-auth", {
         withCredentials: true,
       });
-      return res.status === 200;
+      return res.status === 200 && res.data?.status !== "unauthenticated";
     } catch {
       return false;
     }

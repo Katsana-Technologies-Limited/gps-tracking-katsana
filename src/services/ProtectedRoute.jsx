@@ -10,7 +10,7 @@ const ProtectedRoute = ({ children }) => {
   );
 
   if (isLoading) return <LoadingSpinner />;
-  if (error || !data) return <Navigate to="/" />;
+  if (error || !data || data.status === "unauthenticated") return <Navigate to="/" />;
   return children;
 };
 

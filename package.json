@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "dev:vps": "vite --mode vps",
+    "build:vps": "vite build --mode vps",
     "lint": "eslint .",
     "preview": "vite preview"
   },

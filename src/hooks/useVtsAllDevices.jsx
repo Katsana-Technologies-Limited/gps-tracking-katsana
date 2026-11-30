@@ -2,6 +2,8 @@ import { useMemo, useEffect } from "react";
 import useDataQuery from "./useDataQuery";
 import useSelectedImeis from "./useSelectedImeis";
 
+const POLL_MS = Number(import.meta.env.VITE_POLL_MS) || 10000;
+
 const useVtsAllDevices = () => {
   const {
     data: allSubsData,
@@ -9,12 +11,11 @@ const useVtsAllDevices = () => {
     error: errorDevices,
     refetch: refetchDevices,
   } = useDataQuery(
-    ["vts-all-devices"],
+    ["vts-subscriptions"],
     "/api/vts/customer/subscriptions",
     true,
     {
-      refetchInterval: 10000,
-      refetchIntervalInBackground: true,
+      refetchInterval: POLL_MS,
       staleTime: 0,
     },
   );

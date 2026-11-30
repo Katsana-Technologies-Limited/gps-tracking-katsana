@@ -1,60 +1,53 @@
-# React + Vite
+# Katsana GPS tracking frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite. Customer vehicle-tracking dashboard.
 
-Currently, two official plugins are available:
+## Build targets
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Command | API | Use |
+|---|---|---|
+| `npm run dev` / `npm run build` | `VITE_API_URL` in `.env.local` | existing Katsana backend |
+| `npm run dev:vps` | proxied to 138.252.125.236 | develop against the live GPS server |
+| `npm run build:vps` | same origin | deploy to 138.252.125.236 |
 
-## React Compiler
+`VITE_BARIKOI_API_KEY` must be in `.env.local` (not committed). It is visible in
+the browser, so restrict it by domain in the Barikoi console.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+`.env.vps`: `VITE_POLL_MS` (backup polling), `VITE_LIVE_SOCKET` (positions over
+`/ws`), `VITE_MAP_MATCH` (road snapping). The last two are off in other builds.
 
-## Expanding the ESLint configuration
+## Live map
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- `src/utilits/vehicleMotion.js`: marker motion. Plays GPS fixes back 3-12 s
+  late at constant speed, rejects impossible jumps, ignores parked drift, and
+  uses a snapped path only if it agrees with the GPS points.
+- `src/services/vtsSocket.js`: shared `/ws` connection, event `LOCATION_UPDATE`.
+- `src/components/Vehicles/LiveVehicleLayer.jsx`: markers, info card, trail and
+  camera follow, used by both maps. Dragging the map stops following; clicking
+  a vehicle resumes it.
 
-<!-- .github/workflows/deploy-partner-cpanel.yml
+## Deploy to 138.252.125.236
 
-name: Deploy (partner.katsana.com.bd)
+Serves on port 8090 beside the existing site. It does not touch port 80, PM2,
+MariaDB or `/var/www/vts-katsana`.
 
-on:
-  push:
-    branches: [master]
+First time, on the server:
 
-jobs:
-  ftp-deploy:
-    runs-on: ubuntu-latest
+1. Back up Apache config, then copy `deploy/apache-tracking.conf` to
+   `/usr/local/apps/apache2/etc/conf.d/01_katsana_tracking.conf`.
+2. Enable `mod_rewrite`, `mod_proxy`, `mod_proxy_http`, `mod_proxy_wstunnel`,
+   `mod_headers`.
+3. Open TCP 8090 in the firewall.
 
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+Every release, from this repo:
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
+```bash
+VPS=root@138.252.125.236 deploy/deploy-vps.sh            # build, upload, switch
+VPS=root@138.252.125.236 deploy/deploy-vps.sh rollback   # previous release
+```
 
-      - name: Install dependencies
-        run: npm install
+After the first release: check the config (`apachectl configtest`), then reload
+Apache gracefully. Open `http://138.252.125.236:8090`.
 
-      - name: Create .env
-        run: |
-          echo "VITE_API_URL=${{ secrets.VITE_API_URL }}" > .env
-          echo "VITE_BARIKOI_API_KEY=${{ secrets.VITE_BARIKOI_API_KEY }}" >> .env
-
-      - name: Build project
-        run: npm run build
-
-      - name: Deploy to cPanel (partner.katsana.com.bd)
-        uses: Samkirkland/FTP-Deploy-Action@v4.3.4
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          port: 21
-          protocol: ftp
-          local-dir: dist/
-          server-dir: /vts.katsana.com.bd/
-          dangerous-clean-slate: true -->
+Do not move this to port 80 until it has the pages the current site has: most
+reports, vehicle route, geofence and engine lock are still placeholders here.

@@ -73,6 +73,9 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
     return list;
   }, [VEHICLES, activeTab, query]);
 
+  // Reset the selection only when the list itself changes, not on every
+  // position update (which would undo the user's choice).
+  const filteredKey = filteredVehicles.map((v) => v.id).join(",");
   useEffect(() => {
     if (filteredVehicles.length > 0) {
       const allIds = filteredVehicles.map((v) => v.id);
@@ -84,7 +87,7 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
       setSelected([]);
       dispatch(setSelectedLastImei(null));
     }
-  }, [filteredVehicles]);
+  }, [filteredKey]);
 
   useEffect(() => {
     const imeis = filteredVehicles

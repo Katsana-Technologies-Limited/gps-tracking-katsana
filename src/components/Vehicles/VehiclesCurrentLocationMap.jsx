@@ -1,15 +1,11 @@
-/* eslint-disable react-hooks/exhaustive-deps */
 import React, { useRef, useEffect, useState } from "react";
-import { Map, Marker } from "react-bkoi-gl";
+import { Map } from "react-bkoi-gl";
 import "bkoi-gl/dist/style/bkoi-gl.css";
 import "react-bkoi-gl/styles";
 import useVtsAllDevices from "../../hooks/useVtsAllDevices";
 import useCustomerVehicle from "../../hooks/useCustomerVehicle";
 import useSelectedImeis from "../../hooks/useSelectedImeis";
-import VehicleInfoCard from "../Vehicles/VehicleInfoCard";
-import { useSelector, useDispatch } from "react-redux";
-import { setSelectedLastImei } from "../../slices/vehiclesSlice";
-import { getVehicleWaveColor } from "./statusConfig";
+import LiveVehicleLayer from "./LiveVehicleLayer";
 import jsPDF from "jspdf";
 import {
   Share2,
@@ -25,7 +21,6 @@ import {
 import VehicleStatusLegend from "./VehicleStatusLegend";
 
 const BARIKOI_KEY = import.meta.env.VITE_BARIKOI_API_KEY;
-const GPS_DURATION = 10000;
 const MAP_STYLE = `https://map.barikoi.com/styles/osm-liberty/style.json?key=${BARIKOI_KEY}`;
 const SATELLITE_STYLE = `https://map.barikoi.com/styles/barikoi_satellite/style.json?key=${BARIKOI_KEY}`;
 const FALLBACK_STYLE = {
@@ -44,21 +39,9 @@ const FALLBACK_STYLE = {
 const VehiclesLiveMap = () => {
   const mapRef = useRef(null);
   const wrapperRef = useRef(null);
-  const selectedImeiRef = useRef(null);
-  const lastPos = useRef({});
-  const nextPos = useRef({});
-  const startTime = useRef({});
-  const routeCoords = useRef({});
-  const rafId = useRef(null);
-
-  // console.log("lastPos", lastPos.current);
-  // console.log("nextPos", nextPos.current);
-  // console.log("routeCoords", routeCoords.current);
-
   const { allDevices } = useVtsAllDevices();
   const selectedImeis = useSelectedImeis();
   const { data: customerVehicles = [] } = useCustomerVehicle();
-  const [selectedVehicleId, setSelectedVehicleId] = useState(null);
   // Filter devices by selectedImeis
   const filteredDevices = React.useMemo(() => {
     if (!Array.isArray(allDevices) || !Array.isArray(selectedImeis)) return [];
@@ -73,11 +56,6 @@ const VehiclesLiveMap = () => {
   const [satStyleObj, setSatStyleObj] = useState(null);
   const [controlsOpen, setControlsOpen] = useState(false);
 
-  const lastSelectedImei = useSelector(
-    (state) => state.vehicles.selectedLastImei,
-  );
-  const dispatch = useDispatch();
-
   const vehicleImageMap = React.useMemo(() => {
     const map = {};
     customerVehicles.forEach((vehicle) => {
@@ -87,17 +65,6 @@ const VehiclesLiveMap = () => {
     });
     return map;
   }, [customerVehicles]);
-
-  const isValidCoord = (lng, lat) => {
-    const L = Number(lng);
-    const La = Number(lat);
-    return (
-      Number.isFinite(L) &&
-      Number.isFinite(La) &&
-      Math.abs(L) <= 180 &&
-      Math.abs(La) <= 90
-    );
-  };
 
   useEffect(() => {
     let mounted = true;
@@ -153,195 +120,6 @@ const VehiclesLiveMap = () => {
     };
   }, []);
 
-  const initSources = (device) => {
-    const lng = Number(device.lng);
-    const lat = Number(device.lat);
-    if (!isValidCoord(lng, lat)) return;
-
-    const map = mapRef.current?.getMap();
-    const imei = device.device_data?.imei ?? device.imei;
-
-    if (!map.getSource("active-vehicle")) {
-      map.addSource("active-vehicle", {
-        type: "geojson",
-        data: {
-          type: "Feature",
-          geometry: {
-            type: "Point",
-            coordinates: [lng, lat],
-          },
-        },
-      });
-
-      map.addLayer({
-        id: "active-vehicle-layer",
-        type: "symbol",
-        source: "active-vehicle",
-        layout: {
-          "icon-image": "vehicle-icon",
-          "icon-size": 0.5,
-          "icon-allow-overlap": true,
-        },
-      });
-    }
-
-    if (!map.getSource("active-route")) {
-      map.addSource("active-route", {
-        type: "geojson",
-        data: {
-          type: "Feature",
-          geometry: { type: "LineString", coordinates: [] },
-        },
-      });
-
-      map.addLayer({
-        id: "active-route-layer",
-        type: "line",
-        source: "active-route",
-        paint: {
-          "line-color": "#ef4444",
-          "line-width": 4,
-        },
-      });
-    }
-
-    if (!routeCoords.current[imei]) {
-      routeCoords.current[imei] = [[lng, lat]];
-    }
-    if (!lastPos.current[imei]) {
-      lastPos.current[imei] = [lng, lat];
-    }
-    if (!nextPos.current[imei]) {
-      nextPos.current[imei] = [lng, lat];
-    }
-    if (!startTime.current[imei]) {
-      startTime.current[imei] = Date.now();
-    }
-
-    // console.log(" Initialized sources for", imei);
-    // console.log("lastPos", lastPos.current[imei]);
-    // console.log("nextPos", nextPos.current[imei]);
-    // console.log("routeCoords", routeCoords.current[imei]);
-  };
-
-  const onMarkerClick = (device) => {
-    const imei = device.device_data?.imei ?? device.imei;
-
-    selectedImeiRef.current = imei;
-    setSelectedVehicleId(imei);
-    dispatch(setSelectedLastImei(imei));
-
-    initSources(device);
-
-    const lng = Number(device.lng);
-    const lat = Number(device.lat);
-
-    if (isValidCoord(lng, lat)) {
-      mapRef.current?.getMap()?.flyTo({
-        center: [lng, lat],
-        zoom: 16,
-        speed: 1.4,
-        curve: 1.4,
-      });
-    }
-  };
-
-  useEffect(() => {
-    if (!lastSelectedImei) return;
-    const device = filteredDevices.find(
-      (d) => (d.device_data?.imei ?? d.imei) === lastSelectedImei,
-    );
-    if (!device || (device.online !== "online" && device.online !== "ack"))
-      return;
-    try {
-      onMarkerClick(device);
-    } catch (e) {
-      console.warn("Failed to focus last selected device on map", e);
-    }
-  }, [lastSelectedImei, filteredDevices]);
-
-  const selectedVehicleFUll = React.useMemo(() => {
-    if (!selectedVehicleId) return null;
-    const deviceInfo = filteredDevices?.find(
-      (d) => (d.device_data?.imei ?? d.imei) === selectedVehicleId,
-    );
-    const vehicleInfo = customerVehicles?.find(
-      (v) => String(v?.imei) === String(selectedVehicleId),
-    );
-    if (!deviceInfo && !vehicleInfo) return null;
-    return { ...vehicleInfo, ...deviceInfo };
-  }, [customerVehicles, filteredDevices, selectedVehicleId]);
-
-  useEffect(() => {
-    const imei = selectedImeiRef.current;
-    if (!imei) return;
-
-    const device = filteredDevices.find(
-      (d) => (d.device_data?.imei ?? d.imei) === imei,
-    );
-    if (!device) return;
-
-    const lng = Number(device.lng);
-    const lat = Number(device.lat);
-    if (!isValidCoord(lng, lat)) return;
-
-    if (!lastPos.current[imei]) {
-      lastPos.current[imei] = [lng, lat];
-      nextPos.current[imei] = [lng, lat];
-      routeCoords.current[imei] = [[lng, lat]];
-      startTime.current[imei] = Date.now();
-      return;
-    }
-
-    routeCoords.current[imei] = routeCoords.current[imei] ?? [];
-    nextPos.current[imei] = [lng, lat];
-    startTime.current[imei] = Date.now();
-
-    routeCoords.current[imei].push([lng, lat]);
-
-    const map = mapRef.current?.getMap();
-    map?.getSource("active-route")?.setData({
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        coordinates: routeCoords.current[imei],
-      },
-    });
-  }, [filteredDevices]);
-
-  useEffect(() => {
-    const animate = () => {
-      const imei = selectedImeiRef.current;
-      if (!imei) {
-        rafId.current = requestAnimationFrame(animate);
-        return;
-      }
-
-      const start = startTime.current[imei];
-      const from = lastPos.current[imei];
-      const to = nextPos.current[imei];
-      if (!start || !from || !to) {
-        rafId.current = requestAnimationFrame(animate);
-        return;
-      }
-
-      const t = Math.min((Date.now() - start) / GPS_DURATION, 1);
-      const lng = from[0] + (to[0] - from[0]) * t;
-      const lat = from[1] + (to[1] - from[1]) * t;
-
-      const map = mapRef.current?.getMap();
-      map?.getSource("active-vehicle")?.setData({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: [lng, lat] },
-      });
-
-      rafId.current = requestAnimationFrame(animate);
-    };
-
-    animate();
-    return () => cancelAnimationFrame(rafId.current);
-  }, []);
-
   const styleReady = (satellite ? satStyleObj : mapStyleObj) ?? FALLBACK_STYLE;
 
   const zoomIn = () => mapRef.current?.zoomIn();
@@ -392,65 +170,12 @@ const VehiclesLiveMap = () => {
           zoom: 6,
         }}
       >
-        {filteredDevices.map((d) => {
-          const imei = d.device_data?.imei ?? d.imei;
-          const lng = Number(d.lng);
-          const lat = Number(d.lat);
-          if (!isValidCoord(lng, lat)) return null;
-          const vehicleImage = vehicleImageMap[imei] || "/car-icon.svg";
-          const waveColor = getVehicleWaveColor(d);
-
-          return (
-            <Marker
-              key={imei}
-              longitude={lng}
-              latitude={lat}
-              anchor="bottom"
-              onClick={() => onMarkerClick(d)}
-            >
-              <div className="relative flex items-center justify-center">
-                <div
-                  className="car-status-circle"
-                  style={{ backgroundColor: waveColor }}
-                />
-
-                <div className="car-wave-container">
-                  <div
-                    className="car-wave-ring"
-                    style={{ backgroundColor: waveColor }}
-                  />
-                  <div
-                    className="car-wave-ring wave-2"
-                    style={{ backgroundColor: waveColor }}
-                  />
-                  <div
-                    className="car-wave-ring wave-3"
-                    style={{ backgroundColor: waveColor }}
-                  />
-                </div>
-                <img
-                  src={`${import.meta.env.VITE_API_URL}${vehicleImage}`}
-                  alt={`Vehicle ${imei}`}
-                  className="w-9 h-9 z-10 cursor-pointer hover:scale-110 object-contain"
-                  onError={(e) => {
-                    e.target.src = "/car-icon.svg";
-                  }}
-                />
-                {selectedVehicleId === imei && selectedVehicleFUll && (
-                  <div className="absolute bottom-11.25 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center">
-                    <div className="relative shadow-2xl">
-                      <VehicleInfoCard
-                        vehicle={selectedVehicleFUll}
-                        onClose={() => setSelectedVehicleId(null)}
-                      />
-                    </div>
-                    <div className="w-0 h-0 border-l-12 border-l-transparent border-r-12 border-r-transparent  border-t-15 border-t-white  drop-shadow-lg"></div>
-                  </div>
-                )}
-              </div>
-            </Marker>
-          );
-        })}
+        <LiveVehicleLayer
+          devices={filteredDevices}
+          vehicles={customerVehicles}
+          imageMap={vehicleImageMap}
+          focusOffline={false}
+        />
       </Map>
       <div className="absolute top-3 left-3 z-20 bg-white rounded-lg shadow  flex">
         <button
