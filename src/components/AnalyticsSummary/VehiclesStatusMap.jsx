@@ -138,7 +138,11 @@ export default function VehiclesStatusMap() {
     vehiclesData.forEach((vehicle) => {
       if (vehicle.imei) {
         const cat = String(vehicle.category || vehicle.categorary || vehicle.vehicle_type || '').toLowerCase();
-        const img = vehicle.vehicle_type_image || (cat.includes('truck') ? '/icons/vehicle/truck.svg' : cat.includes('bike') || cat.includes('motorcycle') ? '/icons/vehicle/motorcycle.svg' : '/car-icon.svg');
+        const img = cat.includes('truck') || cat.includes('van') || cat.includes('bus')
+          ? '/icons/vehicle/top-truck.svg'
+          : cat.includes('bike') || cat.includes('motorcycle') || cat.includes('scooter')
+            ? '/icons/vehicle/top-motorcycle.svg'
+            : '/icons/vehicle/top-car.svg';
         map[vehicle.imei] = img;
       }
     });
@@ -331,9 +335,8 @@ export default function VehiclesStatusMap() {
         this.currentLat = Number(device.lat ?? device.latitude ?? device.vts_device?.lat ?? 0);
         this.currentLng = Number(device.lng ?? device.longitude ?? device.vts_device?.lng ?? 0);
         this.currentHeading = Number(device.course ?? device.bearing ?? device.heading ?? 0);
-        // Vehicle PNG nose faces South-East (+135°); rotate by (heading - 135°) so nose faces strictly along travel heading
+        // Top-down vehicle SVG nose points strictly North (0°); rotate directly by compass heading
         this.continuousHeading = this.currentHeading;
-        this.continuousIconHeading = this.currentHeading - 135;
         this.trail = new VehicleTrail(map, trailSettings);
         if (isValidCoord(this.currentLng, this.currentLat)) {
           this.trail.add({ lat: this.currentLat, lng: this.currentLng });
@@ -355,7 +358,7 @@ export default function VehiclesStatusMap() {
         div.style.willChange = "transform";
         div.style.transform = "translate3d(-9999px, -9999px, 0)";
 
-        const vehicleImage = vehicleImageMap[this.imei] || "/car-icon.svg";
+        const vehicleImage = vehicleImageMap[this.imei] || "/icons/vehicle/top-car.svg";
         const waveColor = getVehicleWaveColor(this.device);
         const name = this.device.name || this.device.plateNumber || this.device.vehicle_name || `Tracker ${this.imei.slice(-4)}`;
 
@@ -372,8 +375,8 @@ export default function VehiclesStatusMap() {
             <div class="marker-heading-ring absolute inset-0 flex items-start justify-center pointer-events-none" style="z-index: 12; transform: rotate(${Math.round(this.continuousHeading)}deg); will-change: transform;">
               <div style="width: 0; height: 0; margin-top: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid #ffffff; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45));"></div>
             </div>
-            <div class="marker-rotator relative flex items-center justify-center" style="z-index: 10; transform: rotate(${Math.round(this.continuousIconHeading)}deg); will-change: transform;">
-              <img src="${vehicleImage}" alt="${name}" class="marker-img w-8 h-8 drop-shadow-md" onerror="this.src='/car-icon.svg';" />
+            <div class="marker-rotator relative flex items-center justify-center" style="z-index: 10; transform: rotate(${Math.round(this.continuousHeading)}deg); will-change: transform;">
+              <img src="${vehicleImage}" alt="${name}" class="marker-img w-9 h-9 drop-shadow-md" onerror="this.src='/icons/vehicle/top-car.svg';" />
             </div>
           </div>
         `;
@@ -406,7 +409,7 @@ export default function VehiclesStatusMap() {
         const headingRing = this.div.querySelector(".marker-heading-ring");
         if (!rotator) return;
 
-        // Shortest-arc continuous rotation for directional nose indicator (0° = North)
+        // Shortest-arc continuous rotation for top-down vehicle icon & nose indicator (0° = North)
         if (this.continuousHeading === undefined) {
           this.continuousHeading = targetDeg;
         } else {
@@ -416,20 +419,10 @@ export default function VehiclesStatusMap() {
           this.continuousHeading += diff;
         }
 
-        // Vehicle PNG asset nose points South-East (+135°); align strictly to travel direction
-        const alignedIconDeg = targetDeg - 135;
-        if (this.continuousIconHeading === undefined) {
-          this.continuousIconHeading = alignedIconDeg;
-        } else {
-          let diffIcon = (alignedIconDeg - this.continuousIconHeading) % 360;
-          if (diffIcon > 180) diffIcon -= 360;
-          if (diffIcon < -180) diffIcon += 360;
-          this.continuousIconHeading += diffIcon;
-        }
-
-        rotator.style.transform = `rotate(${Math.round(this.continuousIconHeading)}deg)`;
+        const rot = `rotate(${Math.round(this.continuousHeading)}deg)`;
+        rotator.style.transform = rot;
         if (headingRing) {
-          headingRing.style.transform = `rotate(${Math.round(this.continuousHeading)}deg)`;
+          headingRing.style.transform = rot;
         }
       }
 
@@ -447,9 +440,9 @@ export default function VehiclesStatusMap() {
         const w2 = this.div.querySelector(".marker-wave-2");
         if (w2) w2.style.backgroundColor = waveColor;
 
-        const vehicleImage = vehicleImageMap[this.imei] || "/car-icon.svg";
+        const vehicleImage = vehicleImageMap[this.imei] || "/icons/vehicle/top-car.svg";
         const img = this.div.querySelector(".marker-img");
-        if (img && img.src !== vehicleImage) img.src = vehicleImage;
+        if (img && img.getAttribute("src") !== vehicleImage) img.setAttribute("src", vehicleImage);
       }
 
       updateDevice(newDevice) {

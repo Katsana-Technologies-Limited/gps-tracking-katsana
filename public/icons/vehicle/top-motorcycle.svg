@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bikeTank" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+    <filter id="bikeShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#0f172a" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+  <g filter="url(#bikeShadow)">
+    <!-- Front tire (pointing strictly North 0°) -->
+    <rect x="29.2" y="5.5" width="5.6" height="12.5" rx="2.8" fill="#1e293b"/>
+    <!-- Rear tire -->
+    <rect x="28.6" y="46.5" width="6.8" height="12.5" rx="3.2" fill="#1e293b"/>
+    <!-- Handlebars -->
+    <path d="M16 19.5 Q24 16.5 32 16.8 Q40 16.5 48 19.5" fill="none" stroke="#334155" stroke-width="3.2" stroke-linecap="round"/>
+    <!-- Handlebar grips -->
+    <path d="M15.5 19.7 L20.5 18.1" stroke="#0f172a" stroke-width="3.8" stroke-linecap="round"/>
+    <path d="M48.5 19.7 L43.5 18.1" stroke="#0f172a" stroke-width="3.8" stroke-linecap="round"/>
+    <!-- Front fairing & bright headlight -->
+    <path d="M27.2 14.5 C29 11.2 35 11.2 36.8 14.5 L36.2 21 L27.8 21 Z" fill="url(#bikeTank)" stroke="#334155" stroke-width="1"/>
+    <ellipse cx="32" cy="13.2" rx="3.2" ry="1.8" fill="#fef08a" stroke="#eab308" stroke-width="0.6"/>
+    <!-- Sculpted fuel tank -->
+    <path d="M25.5 22.5 C25.5 19.5 38.5 19.5 38.5 22.5 L37.2 33 C35.5 34.5 28.5 34.5 26.8 33 Z" fill="url(#bikeTank)" stroke="#334155" stroke-width="1.1"/>
+    <!-- Racing stripe on tank -->
+    <rect x="30.8" y="21.2" width="2.4" height="11.2" rx="1" fill="#f97316"/>
+    <!-- Dark rider seat -->
+    <path d="M27.2 33 C29 32 35 32 36.8 33 L36 47.5 C34.5 49.5 29.5 49.5 28 47.5 Z" fill="#1e293b" stroke="#475569" stroke-width="0.9"/>
+    <!-- Rear fender & red taillight -->
+    <path d="M28.5 48.5 L35.5 48.5 L34.5 53.5 L29.5 53.5 Z" fill="#f8fafc" stroke="#334155" stroke-width="0.9"/>
+    <rect x="29.6" y="52.2" width="4.8" height="2.2" rx="1" fill="#ef4444"/>
+  </g>
+</svg>
