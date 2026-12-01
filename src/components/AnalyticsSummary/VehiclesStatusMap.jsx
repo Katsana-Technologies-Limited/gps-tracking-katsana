@@ -335,9 +335,6 @@ export default function VehiclesStatusMap() {
         this.continuousHeading = this.currentHeading;
         this.continuousIconHeading = this.currentHeading - 135;
         this.trail = new VehicleTrail(map, trailSettings);
-        if (Array.isArray(device.tail) && device.tail.length > 0) {
-          this.trail.seed(device.tail);
-        }
         if (isValidCoord(this.currentLng, this.currentLat)) {
           this.trail.add({ lat: this.currentLat, lng: this.currentLng });
         }
