@@ -21,7 +21,6 @@ export const sidebarLinks = [
       { to: "/dashboard/vehicles/dashboard", label: "Dashboard" },
       { to: "/dashboard/vehicles/current-location", label: "Current Location" },
       { to: "/dashboard/vehicles/vehicle-route", label: "Vehicle Route" },
-      { to: "/dashboard/vehicles/vehicle-alerts", label: "Vehicle Alerts" },
       { to: "/dashboard/vehicles/find-help", label: "Find Help" },
       {
         to: "/dashboard/vehicles/location-share-list",

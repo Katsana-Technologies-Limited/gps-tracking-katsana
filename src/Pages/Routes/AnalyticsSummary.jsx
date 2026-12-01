@@ -1,10 +1,9 @@
-import "leaflet/dist/leaflet.css";
 import TraveledDistance from "../../components/AnalyticsSummary/TraveledDistance";
 import CounterVehicles from "../../components/AnalyticsSummary/CounterVehicles";
 import VehiclesStatusOption from "../../components/AnalyticsSummary/VehiclesStatusOption";
 import VehiclesStatusMap from "../../components/AnalyticsSummary/VehiclesStatusMap";
 import AlertsSummaryNumberChart from "../../components/AnalyticsSummary/AlertsSummaryNumberChart";
-import AlertsSummaryBarChart from "../../components/AnalyticsSummary/AlertsSummaryBarChart";
+import TripsBox from "../../components/AnalyticsSummary/TripsBox";
 
 const Card = ({ children, className = "" }) => (
   <div
@@ -42,7 +41,7 @@ const AnalyticsSummary = () => {
           <AlertsSummaryNumberChart />
         </Card>
         <Card>
-          <AlertsSummaryBarChart />
+          <TripsBox />
         </Card>
       </div>
     </div>

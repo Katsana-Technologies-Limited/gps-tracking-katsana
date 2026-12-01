@@ -46,11 +46,27 @@ const Login = () => {
           console.log(error);
         }
         toast.success("Login successful!");
-        navigate("/dashboard");
+        const searchParams = new URLSearchParams(window.location.search);
+        const redirectUrl = searchParams.get("redirect") || "/dashboard";
+        navigate(redirectUrl);
       } else {
         toast.error(res?.error || "Auth error");
       }
     } catch (error) {
+      // Check if the auth session was actually established despite any network error
+      try {
+        const isAuthed = await checkVtsAuth();
+        if (isAuthed) {
+          toast.success("Login successful!");
+          const searchParams = new URLSearchParams(window.location.search);
+          const redirectUrl = searchParams.get("redirect") || "/dashboard";
+          navigate(redirectUrl);
+          return;
+        }
+      } catch (authErr) {
+        // Fall through to display error
+      }
+
       const backendMsg =
         error?.response?.data?.error ||
         error?.response?.data?.message ||

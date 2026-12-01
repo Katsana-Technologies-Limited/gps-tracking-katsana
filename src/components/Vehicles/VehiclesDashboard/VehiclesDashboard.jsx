@@ -10,6 +10,7 @@ import LoadingSpinner from "../../utils/LoadingSpinner";
 import { MeterIcon } from "./MeterIcon";
 import { getSpeedStatusInfo } from "./getSpeedStatusInfo";
 import { formatDate } from "../../../utilits/formatDate";
+import VehicleActionButtons from "./VehicleActionButtons";
 
 const PAGE_SIZE = 5;
 
@@ -77,41 +78,76 @@ export default function VehiclesDashboard() {
         deviceStatus = "Offline";
       }
 
+      const speedNum = Number(
+        liveDevice?.speed ??
+        liveDevice?.vts_device?.speed ??
+        vehicle?.speed ??
+        0
+      );
+
+      // Check all possible engine / ignition indicators
       let ignitionOn = false;
-      if (liveDevice?.sensors && Array.isArray(liveDevice.sensors)) {
-        const ignitionSensor = liveDevice.sensors.find(
-          (s) =>
-            s.type === "ignition" ||
-            s.tag_name === "ignition" ||
-            s.name?.toLowerCase() === "ignition",
-        );
-
-        if (ignitionSensor) {
-          const valOn = ignitionSensor.val === true;
-          const valueOn = ignitionSensor.value?.toLowerCase() === "on";
-          const valOff = ignitionSensor.val === false;
-          const valueOff = ignitionSensor.value?.toLowerCase() === "off";
-
-          if (valOn || valueOn) ignitionOn = true;
-          else if (valOff || valueOff) ignitionOn = false;
-          else ignitionOn = false;
-        } else {
-          ignitionOn = false;
-        }
-      } else {
-        ignitionOn = false;
+      if (
+        liveDevice?.is_engine_on === true ||
+        liveDevice?.is_engine_on === "true" ||
+        liveDevice?.engine_status === true ||
+        liveDevice?.engine_status === "true" ||
+        liveDevice?.engine_status === "on" ||
+        liveDevice?.engine === "on" ||
+        liveDevice?.acc === true ||
+        liveDevice?.acc === 1 ||
+        liveDevice?.acc === "1" ||
+        vehicle?.is_engine_on === true ||
+        vehicle?.is_engine_on === "true" ||
+        vehicle?.engine_status === true ||
+        vehicle?.engine_status === "true" ||
+        vehicle?.engine_status === "on" ||
+        vehicle?.engine === "on" ||
+        liveDevice?.telemetry?.acc === true ||
+        liveDevice?.telemetry?.acc === 1 ||
+        liveDevice?.device_data?.acc === true ||
+        liveDevice?.device_data?.acc === 1
+      ) {
+        ignitionOn = true;
       }
 
-      const speedNum = Number(liveDevice?.speed || 0);
+      // Check sensors array for 'acc' or 'ignition'
+      if (!ignitionOn && Array.isArray(liveDevice?.sensors)) {
+        const sensor = liveDevice.sensors.find(
+          (s) =>
+            s.name?.toLowerCase() === "acc" ||
+            s.name?.toLowerCase() === "ignition" ||
+            s.type === "ignition" ||
+            s.tag_name === "ignition"
+        );
+        if (sensor) {
+          const val = sensor.val;
+          const strVal = String(sensor.value ?? "").toLowerCase().trim();
+          if (
+            val === true ||
+            strVal === "1" ||
+            strVal === "on" ||
+            strVal === "true"
+          ) {
+            ignitionOn = true;
+          }
+        }
+      }
+
+      // If vehicle is moving, engine is definitely ON
+      if (speedNum > 0) {
+        ignitionOn = true;
+      }
+
       let speedStatus = "Engine Off";
-      let speedValue = 0;
+      let speedValue = speedNum;
 
       if (ignitionOn) {
         if (speedNum > 0) {
           speedStatus = `${speedNum} km/h`;
           speedValue = speedNum;
         } else {
-          speedStatus = "Engine Idle";
+          speedStatus = "0 km/h (Idle)";
           speedValue = 0;
         }
       } else {
@@ -264,7 +300,7 @@ export default function VehiclesDashboard() {
                           lat={vehicle.lat}
                           lng={vehicle.lng}
                           suspended={vehicle.deviceStatus === "Suspended"}
-                          enabled={dashboardVisible}
+                          enabled={true}
                         />
                       </td>
                       <td className="p-4 text-nowrap">
@@ -278,26 +314,13 @@ export default function VehiclesDashboard() {
                                 vehicle.suspended
                               ) {
                                 meterColor = "black";
-                              } else if (vehicle.speed === "Engine Off") {
-                                meterColor = "gray";
                               } else if (vehicle.deviceStatus === "Offline") {
                                 meterColor = "red";
-                              } else if (
-                                vehicle.deviceStatus === "Idle" ||
-                                vehicle.liveDevice?.online === "ack" ||
-                                vehicle.speed === "Engine Idle"
-                              ) {
-                                meterColor = "yellow";
-                              } else if (
-                                vehicle.deviceStatus === "Online" &&
-                                vehicle.speedValue >= 5
-                              ) {
+                              } else if (vehicle.speed === "Engine Off") {
+                                meterColor = "gray";
+                              } else {
+                                // Engine is ON: moving or idle
                                 meterColor = "green";
-                              } else if (
-                                vehicle.deviceStatus === "Online" &&
-                                vehicle.speedValue < 5
-                              ) {
-                                meterColor = "yellow";
                               }
                               return <MeterIcon color={meterColor} />;
                             })()}
@@ -347,67 +370,7 @@ export default function VehiclesDashboard() {
                         </div>
                       </td>
                       <td className="p-4 lg:sticky right-0 bg-white z-20 min-w-30">
-                        <div className="flex gap-3 justify-end">
-                          <button
-                            type="button"
-                            aria-label="Show location"
-                            className="p-1 rounded hover:bg-gray-100 cursor-pointer"
-                          >
-                            <img
-                              src="/icons/vehicle/location-pin.svg"
-                              className="w-5 h-5"
-                              alt="location"
-                            />
-                          </button>
-
-                          <button
-                            type="button"
-                            aria-label="Show duration"
-                            className="p-1 rounded hover:bg-gray-100 cursor-pointer"
-                          >
-                            <img
-                              src="/icons/vehicle/time-duration.svg"
-                              className="w-5 h-5"
-                              alt="duration"
-                            />
-                          </button>
-
-                          <button
-                            type="button"
-                            aria-label="Show calendar"
-                            className="p-1 rounded hover:bg-gray-100 cursor-pointer"
-                          >
-                            <img
-                              src="/icons/vehicle/calendar-minimalistic.svg"
-                              className="w-5 h-5"
-                              alt="calendar"
-                            />
-                          </button>
-
-                          <button
-                            type="button"
-                            aria-label="Stop timer"
-                            className="p-1 rounded hover:bg-gray-100 cursor-pointer"
-                          >
-                            <img
-                              src="/icons/vehicle/stop-timer.svg"
-                              className="w-5 h-5"
-                              alt="stop timer"
-                            />
-                          </button>
-
-                          <button
-                            type="button"
-                            aria-label="Show route"
-                            className="p-1 rounded hover:bg-gray-100 cursor-pointer"
-                          >
-                            <img
-                              src="/icons/vehicle/locations-route.svg"
-                              className="w-5 h-5"
-                              alt="route"
-                            />
-                          </button>
-                        </div>
+                        <VehicleActionButtons vehicle={vehicle} />
                       </td>
                     </tr>
                   );

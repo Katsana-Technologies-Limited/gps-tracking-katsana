@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/exhaustive-deps */
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   setSelectedImeis,
@@ -26,6 +26,7 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
   const [activeTab, setActiveTab] = useState("All");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState([]);
+  const isInitialMount = useRef(true);
 
   const { data: customerVehicles = [], isLoading } = useCustomerVehicle();
   const { allDevices } = useVtsAllDevices();
@@ -44,13 +45,47 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
             ? "Online"
             : "Offline";
 
+      const rawCategory = String(v.category || v.categorary || v.vehicle_type || '').toLowerCase();
+      const carIcon = "/car-icon.svg";
+      const vehicleImg = v.vehicle_type_image || (rawCategory.includes("truck") ? "/icons/vehicle/truck.svg" : rawCategory.includes("bike") || rawCategory.includes("motorcycle") ? "/icons/vehicle/motorcycle.svg" : carIcon);
+
+      const speedNum = Number(live?.speed ?? v?.speed ?? 0);
+      let isEngineOn = Boolean(
+        live?.is_engine_on ||
+        live?.engine_status ||
+        live?.engine === "on" ||
+        v?.is_engine_on ||
+        v?.engine_status ||
+        v?.engine === "on" ||
+        live?.acc ||
+        speedNum > 0
+      );
+      if (!isEngineOn && Array.isArray(live?.sensors)) {
+        const accSensor = live.sensors.find(
+          (s) =>
+            s.name?.toLowerCase() === "acc" ||
+            s.name?.toLowerCase() === "ignition"
+        );
+        if (
+          accSensor &&
+          (accSensor.val === true ||
+            String(accSensor.value) === "1" ||
+            String(accSensor.value).toLowerCase() === "on")
+        ) {
+          isEngineOn = true;
+        }
+      }
+
       return {
         id: v.id ?? live?.id ?? index + 1,
-        number: v.vehicle_name || v.subscription_number || v.imei || "-",
-        reg: v.subscription_number || "-",
+        number: v.vehicle_name || v.name || v.plate_number || v.registration_no || v.subscription_number || v.imei || "-",
+        reg: v.subscription_number || (v.imei ? `IMEI: ${v.imei}` : "-"),
         status,
         imei: v.imei,
-        vehicle_type_image: v.vehicle_type_image || null,
+        category: v.category || v.categorary || v.vehicle_type || "Car",
+        vehicle_type_image: vehicleImg,
+        speedNum,
+        isEngineOn,
       };
     });
   }, [customerVehicles, allDevices]);
@@ -73,92 +108,85 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
     return list;
   }, [VEHICLES, activeTab, query]);
 
-  // Reset the selection only when the list itself changes, not on every
-  // position update (which would undo the user's choice).
-  const filteredKey = filteredVehicles.map((v) => v.id).join(",");
+  // Initial selection: select all vehicles once on initial load
   useEffect(() => {
-    if (filteredVehicles.length > 0) {
-      const allIds = filteredVehicles.map((v) => v.id);
-      setSelected(allIds);
-      const lastImei =
-        filteredVehicles[filteredVehicles.length - 1]?.imei ?? null;
-      dispatch(setSelectedLastImei(lastImei));
-    } else {
-      setSelected([]);
-      dispatch(setSelectedLastImei(null));
+    if (VEHICLES.length > 0 && isInitialMount.current) {
+      const allImeis = VEHICLES.map((v) => v.imei).filter(Boolean);
+      setSelected(allImeis);
+      dispatch(setSelectedImeis(allImeis));
+      isInitialMount.current = false;
     }
-  }, [filteredKey]);
+  }, [VEHICLES.length, dispatch]);
 
-  useEffect(() => {
-    const imeis = filteredVehicles
-      .filter((v) => selected.includes(v.id))
-      .map((v) => v.imei)
-      .filter(Boolean);
+  const allFilteredImeis = useMemo(() => {
+    return filteredVehicles.map((v) => v.imei).filter(Boolean);
+  }, [filteredVehicles]);
 
-    dispatch(setSelectedImeis(imeis));
-  }, [filteredVehicles, selected, dispatch]);
-
-  useEffect(() => {
-    const selectedImeis = filteredVehicles
-      .filter((v) => selected.includes(v.id))
-      .map((v) => v.imei)
-      .filter(Boolean);
-
-    if (selectedLastImei && !selectedImeis.includes(selectedLastImei)) {
-      const lastSelected =
-        selectedImeis.length > 0
-          ? selectedImeis[selectedImeis.length - 1]
-          : null;
-      dispatch(setSelectedLastImei(lastSelected));
-    }
-  }, [selected, filteredVehicles, selectedLastImei, dispatch]);
+  const isAllSelected = useMemo(() => {
+    if (!allFilteredImeis.length) return false;
+    return allFilteredImeis.every((im) => selected.includes(im));
+  }, [allFilteredImeis, selected]);
 
   useEffect(() => {
     if (typeof onStatsChange === "function") {
       onStatsChange({
         selectedCount: selected.length,
-        totalCount: filteredVehicles.length,
+        totalCount: VEHICLES.length,
       });
     }
-  }, [selected.length, filteredVehicles.length]);
+  }, [selected.length, VEHICLES.length]);
 
-  const toggleVehicle = (id, imei) => {
+  const toggleVehicle = (imei) => {
+    if (!imei) return;
     setSelected((prev) => {
-      const next = prev.includes(id)
-        ? prev.filter((v) => v !== id)
-        : [...prev, id];
-
-      const nextImeis = next
-        .map((selId) => filteredVehicles.find((v) => v.id === selId))
-        .filter(Boolean)
-        .map((v) => v.imei)
-        .filter(Boolean);
-
-      if (next.includes(id)) {
-        if (imei) dispatch(setSelectedLastImei(imei));
-      } else {
-        if (nextImeis.length > 0) {
-          dispatch(setSelectedLastImei(nextImeis[nextImeis.length - 1]));
-        } else {
-          dispatch(setSelectedLastImei(null));
-        }
+      const next = prev.includes(imei)
+        ? prev.filter((item) => item !== imei)
+        : [...prev, imei];
+      dispatch(setSelectedImeis(next));
+      if (next.includes(imei)) {
+        dispatch(setSelectedLastImei(imei));
+      } else if (selectedLastImei === imei) {
+        dispatch(setSelectedLastImei(next[next.length - 1] || null));
       }
-
       return next;
     });
   };
 
+  const handleVehicleClick = (v) => {
+    if (!v?.imei) return;
+    // Ensure vehicle is selected so it is displayed on the map
+    setSelected((prev) => {
+      if (!prev.includes(v.imei)) {
+        const next = [...prev, v.imei];
+        dispatch(setSelectedImeis(next));
+        return next;
+      }
+      return prev;
+    });
+
+    // Clear then dispatch to guarantee change detection triggers flyTo and card popup
+    dispatch(setSelectedLastImei(null));
+    setTimeout(() => {
+      dispatch(setSelectedLastImei(v.imei));
+    }, 20);
+  };
+
   const toggleAll = () => {
-    if (selected.length === filteredVehicles.length) {
-      setSelected([]);
+    if (isAllSelected) {
+      // Uncheck all currently visible / filtered vehicles
+      const filteredSet = new Set(allFilteredImeis);
+      const next = selected.filter((im) => !filteredSet.has(im));
+      setSelected(next);
+      dispatch(setSelectedImeis(next));
       dispatch(setSelectedLastImei(null));
     } else {
-      const allIds = filteredVehicles.map((v) => v.id);
-      setSelected(allIds);
-      const lastImei = filteredVehicles.length
-        ? filteredVehicles[filteredVehicles.length - 1].imei
-        : null;
-      dispatch(setSelectedLastImei(lastImei));
+      // Check all currently visible / filtered vehicles
+      const next = Array.from(new Set([...selected, ...allFilteredImeis]));
+      setSelected(next);
+      dispatch(setSelectedImeis(next));
+      if (allFilteredImeis.length > 0) {
+        dispatch(setSelectedLastImei(allFilteredImeis[0]));
+      }
     }
   };
 
@@ -197,57 +225,91 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
         />
       </div>
       <div className="flex items-center justify-between text-sm text-gray-600">
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 cursor-pointer select-none">
           <input
             type="checkbox"
-            checked={
-              selected.length === filteredVehicles.length &&
-              filteredVehicles.length > 0
-            }
+            checked={isAllSelected}
             onChange={toggleAll}
+            className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400 cursor-pointer accent-orange-500"
           />
-          Select All
+          <span className="font-medium">Select All</span>
         </label>
-        <span>Total Vehicles: {selected.length}</span>
+        <span className="text-xs text-gray-500">
+          Selected: {selected.length} / {VEHICLES.length}
+        </span>
       </div>
       <div className="text-xs text-gray-500">Group</div>
       <div className="flex flex-col gap-2 max-h-125 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent">
-        {filteredVehicles.map((v) => {
-          const isSelected = selected.includes(v.id);
-          const style = statusStyle[v.status] || {
-            border: "border-gray-200",
-            bg: "bg-white",
-          };
+        {filteredVehicles.length === 0 ? (
+          <div className="text-center py-8 text-xs text-gray-400">No vehicles available</div>
+        ) : (
+          filteredVehicles.map((v) => {
+            const isSelected = selected.includes(v.imei);
+            const style = statusStyle[v.status] || {
+              border: "border-gray-200",
+              bg: "bg-white",
+            };
 
-          return (
-            <div
-              key={v.id}
-              onClick={() => toggleVehicle(v.id, v.imei)}
-              className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${
-                style.bg
-              } ${isSelected ? style.border : "border-gray-200"}`}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center">
-                  <img
-                    src={`${import.meta.env.VITE_API_URL}${
-                      v?.vehicle_type_image
-                    }`}
-                    alt="vehicle"
-                    className="max-w-full max-h-full object-contain"
+            return (
+              <div
+                key={v.id || v.imei}
+                onClick={() => handleVehicleClick(v)}
+                className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                  style.bg
+                } ${isSelected ? "border-orange-400 ring-1 ring-orange-400/30 shadow-xs" : "border-gray-200 hover:border-gray-300"}`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={(e) => {
+                      e.stopPropagation();
+                      toggleVehicle(v.imei);
+                    }}
+                    className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400 cursor-pointer accent-orange-500 shrink-0"
                   />
-                </div>
-                <div>
-                  <div className="text-sm font-medium text-gray-800">
-                    {v.number}
+                  <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center p-1 shrink-0">
+                    <img
+                      src={v?.vehicle_type_image ? `${import.meta.env.VITE_API_URL || ""}${v.vehicle_type_image}` : "/car-icon.svg"}
+                      alt="vehicle"
+                      className="max-w-full max-h-full object-contain"
+                      onError={(e) => {
+                        e.target.src = "/car-icon.svg";
+                      }}
+                    />
                   </div>
-                  <div className="text-xs text-gray-500">{v.reg}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-medium text-gray-800 truncate">
+                        {v.number}
+                      </span>
+                      {v.status === "Suspended" ? (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-600">
+                          Suspended
+                        </span>
+                      ) : v.status === "Offline" ? (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-400">
+                          Offline
+                        </span>
+                      ) : v.isEngineOn ? (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+                          {v.speedNum > 0 ? `${v.speedNum} km/h` : "0 km/h (Idle)"}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-600">
+                          Engine Off
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-gray-500 truncate">{v.reg}</div>
+                  </div>
                 </div>
+                {isSelected && <Check className="text-orange-500 shrink-0" size={18} />}
               </div>
-              {isSelected && <Check className="text-green-500" size={18} />}
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
     </div>
   );
