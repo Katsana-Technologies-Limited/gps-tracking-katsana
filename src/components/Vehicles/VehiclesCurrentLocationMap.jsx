@@ -20,8 +20,6 @@ import {
   Plus,
   Minus,
   Crosshair,
-  LocateFixed,
-  Navigation,
   Layers,
   Settings,
   X,
@@ -69,11 +67,6 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
   const trailsRef = useRef({});
   const startLiveVehicle = useLiveVehicle();
   const followRef = useRef(true);
-  const [isFollowing, setIsFollowing] = useState(true);
-  const setFollowingState = (val) => {
-    followRef.current = val;
-    setIsFollowing(val);
-  };
   const selectedLastImeiRef = useRef(null);
   const cardOverlayRef = useRef(null);
   const cardContainerRef = useRef(null);
@@ -194,7 +187,7 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
         trafficLayerRef.current.setMap(map);
       }
       map.addListener("dragstart", () => {
-        setFollowingState(false);
+        followRef.current = false;
       });
       map.addListener("click", () => {
         setSelectedVehicleId(null);
@@ -481,6 +474,9 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
       }
 
       onFrame({ lat, lng, heading, onRoad }) {
+        const moved =
+          Math.abs(lat - this.currentLat) > 1e-6 ||
+          Math.abs(lng - this.currentLng) > 1e-6;
         this.currentLat = lat;
         this.currentLng = lng;
         this.currentHeading = heading;
@@ -493,19 +489,25 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
           cardOverlayRef.current?.updatePosition(lat, lng);
         }
 
-        // Follow the selected vehicle, or the active vehicle when Follow mode is enabled
+        // Follow and zoom automatically by default whenever the active vehicle is moving
         const activeFollowImei =
           selectedVehicleIdRef.current ||
           selectedLastImeiRef.current ||
           Object.keys(overlaysMapRef.current)[0];
-        if (activeFollowImei === this.imei) {
-          this.keepInView();
+        const isMoving = moved || Number(this.device?.speed || 0) > 2;
+        if (activeFollowImei === this.imei && isMoving) {
+          this.keepInView(true);
         }
       }
 
-      // Smoothly keep the followed vehicle centered while Follow mode is active
-      keepInView() {
+      // Smoothly follow and auto-zoom to street level whenever the vehicle is moving
+      keepInView(autoZoom = false) {
         if (!followRef.current) return;
+        const now = performance.now();
+        if (autoZoom && map.getZoom() < 17 && now - (this.lastZoom ?? 0) > 2000) {
+          this.lastZoom = now;
+          map.setZoom(17);
+        }
         const point = this.getProjection()?.fromLatLngToContainerPixel(
           new window.google.maps.LatLng(this.currentLat, this.currentLng),
         );
@@ -514,7 +516,6 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
         const centered =
           Math.abs(point.x - w / 2) < w * 0.12 &&
           Math.abs(point.y - h / 2) < h * 0.12;
-        const now = performance.now();
         if (centered || now - (this.lastPan ?? 0) < 400) return;
         this.lastPan = now;
         map.panTo({ lat: this.currentLat, lng: this.currentLng });
@@ -541,7 +542,7 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
           const devImei = String(device.device_data?.imei ?? device.imei);
           setSelectedVehicleId(devImei);
           dispatch(setSelectedLastImei(devImei));
-          setFollowingState(true);
+          followRef.current = true;
           const marker = overlaysMapRef.current[devImei];
           map.panTo({ lat: marker.currentLat, lng: marker.currentLng });
           if (map.getZoom() < 16) map.setZoom(17);
@@ -583,7 +584,7 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
     const lng = Number(device.lng ?? device.longitude ?? device.vts_device?.lng);
     if (isValidCoord(lng, lat)) {
       focusedImeiRef.current = selectedLastImei;
-      setFollowingState(true);
+      followRef.current = true;
       setSelectedVehicleId(selectedLastImei);
       mapInstanceRef.current.panTo({ lat, lng });
       if (mapInstanceRef.current.getZoom() < 16) {
@@ -597,54 +598,7 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
     }
   }, [selectedLastImei, baseDevices]);
 
-  // 5. Zoom directly to active vehicle or fit active fleet
-  const getActiveTargetCoords = () => {
-    const targetImei =
-      selectedVehicleIdRef.current ||
-      selectedLastImeiRef.current ||
-      Object.keys(overlaysMapRef.current)[0];
-    if (targetImei && overlaysMapRef.current[targetImei]) {
-      const m = overlaysMapRef.current[targetImei];
-      if (isValidCoord(m.currentLng, m.currentLat)) {
-        return { lat: m.currentLat, lng: m.currentLng, imei: targetImei };
-      }
-    }
-    const targetDev =
-      mapDevices.find((d) => String(d.device_data?.imei ?? d.imei) === String(targetImei)) ||
-      mapDevices[0];
-    if (targetDev) {
-      const lat = Number(targetDev.lat ?? targetDev.latitude ?? targetDev.vts_device?.lat);
-      const lng = Number(targetDev.lng ?? targetDev.longitude ?? targetDev.vts_device?.lng);
-      if (isValidCoord(lng, lat)) {
-        return { lat, lng, imei: String(targetDev.device_data?.imei ?? targetDev.imei) };
-      }
-    }
-    return null;
-  };
-
-  const zoomToVehicle = () => {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-    const target = getActiveTargetCoords();
-    if (!target) return;
-    setFollowingState(true);
-    map.panTo({ lat: target.lat, lng: target.lng });
-    map.setZoom(17);
-  };
-
-  const toggleFollowVehicle = () => {
-    const next = !followRef.current;
-    setFollowingState(next);
-    if (next) {
-      const map = mapInstanceRef.current;
-      const target = getActiveTargetCoords();
-      if (map && target) {
-        map.panTo({ lat: target.lat, lng: target.lng });
-        if (map.getZoom() < 15) map.setZoom(17);
-      }
-    }
-  };
-
+  // 5. Fit Bounds to active fleet (zooms directly to single vehicle and re-enables auto-follow)
   const fitToAll = () => {
     const map = mapInstanceRef.current;
     if (!map || !window.google?.maps || !mapDevices.length) return;
@@ -657,7 +611,7 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
       .filter((p) => isValidCoord(p.lng, p.lat));
 
     if (validDevices.length === 1) {
-      setFollowingState(true);
+      followRef.current = true;
       map.panTo({ lat: validDevices[0].lat, lng: validDevices[0].lng });
       map.setZoom(17);
       return;
@@ -768,13 +722,6 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
         {controlsOpen && (
           <div className="mb-14 flex flex-col items-center gap-2 pointer-events-auto">
             <button
-              onClick={zoomToVehicle}
-              className="w-8 h-8 md:w-10 md:h-10 bg-white cursor-pointer rounded-full shadow-md flex items-center justify-center hover:bg-orange-50 text-orange-600 transition"
-              title="Zoom to Vehicle"
-            >
-              <LocateFixed className="w-4 h-4 md:w-5 md:h-5" />
-            </button>
-            <button
               onClick={fitToAll}
               className="w-8 h-8 md:w-10 md:h-10 bg-white cursor-pointer rounded-full shadow-md flex items-center justify-center hover:bg-gray-50 text-gray-700 hover:text-blue-600 transition"
               title="Fit Fleet Vehicles"
@@ -836,28 +783,6 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
       <div>
         <VehicleStatusLegend />
         <div className="absolute bottom-4 left-3 z-20 flex items-center gap-2">
-          <button
-            onClick={toggleFollowVehicle}
-            className={`flex items-center justify-center gap-2 cursor-pointer rounded-full md:rounded-2xl px-2.5 md:px-4 h-8 md:h-11 shadow-md transition border ${
-              isFollowing
-                ? "bg-orange-500 hover:bg-orange-600 text-white border-orange-500"
-                : "bg-white hover:bg-orange-50 text-gray-800 border-gray-200"
-            }`}
-            title={isFollowing ? "Following Vehicle (Click to unlock)" : "Follow Vehicle"}
-          >
-            <Navigation className={`w-4 h-4 md:w-5 md:h-5 ${isFollowing ? "text-white" : "text-orange-600"}`} />
-            <span className="hidden md:inline text-sm font-semibold">
-              {isFollowing ? "Following" : "Follow Vehicle"}
-            </span>
-          </button>
-          <button
-            onClick={zoomToVehicle}
-            className="flex items-center justify-center gap-2 cursor-pointer bg-white hover:bg-orange-50 rounded-full md:rounded-2xl px-2.5 md:px-4 h-8 md:h-11 shadow-md transition border border-orange-200 text-orange-700"
-            title="Zoom to Vehicle"
-          >
-            <LocateFixed className="w-4 h-4 md:w-5 md:h-5 text-orange-600" />
-            <span className="hidden md:inline text-sm font-semibold text-gray-800">Zoom to Vehicle</span>
-          </button>
           <button
             onClick={handleShare}
             className="flex items-center justify-center gap-2 cursor-pointer bg-amber-50 hover:bg-amber-100 rounded-full md:rounded-2xl px-2 md:px-4 h-8 md:h-11 shadow-sm transition border border-amber-200/50"
