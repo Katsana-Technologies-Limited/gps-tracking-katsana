@@ -307,10 +307,12 @@ export class VehicleMotion {
       lat: a.lat + (b.lat - a.lat) * k,
       lng: a.lng + (b.lng - a.lng) * k,
     };
-    if (span > 1) {
-      const diff = ((bearing(a, b) - this.heading + 540) % 360) - 180;
-      this.heading =
-        (this.heading + diff * (1 - Math.exp(-dt / 250)) + 360) % 360;
+    if (span > 0.2) {
+      const targetBearing = bearing(a, b);
+      const diff = ((targetBearing - this.heading + 540) % 360) - 180;
+      // Tight heading tracking so vehicle strictly faces its live direction of travel
+      const alpha = dt > 0 ? 1 - Math.exp(-dt / 100) : 1;
+      this.heading = (this.heading + diff * alpha + 360) % 360;
     }
   }
 
