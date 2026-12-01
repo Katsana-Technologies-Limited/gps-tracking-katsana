@@ -3,8 +3,14 @@ import useDataQuery from "./useDataQuery";
 
 const useCustomerVehicle = () => {
   const query = useDataQuery(
-    ["vts-subscriptions"],
-    "/api/vts/customer/subscriptions"
+    ["customer-vehicles"],
+    "/api/vts/customer/subscriptions",
+    true,
+    {
+      refetchInterval: 1000,
+      refetchIntervalInBackground: true,
+      staleTime: 0,
+    }
   );
 
   const vehicles = useMemo(() => {

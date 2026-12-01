@@ -1,76 +1,206 @@
 export const STATUS_CONFIG = [
   {
     key: "moving",
-    label: "Moving",
-    // title: "Vehicle speed is ≥ 5 KM/H",
-    title: "Vehicle speed is greater than or equal to 5KM/H",
-    color: "#95F0B3", // Light Green
-    condition: (v) => Number(v.speed) >= 5 && v.online === "online",
+    label: "Moving (> 5 km/h)",
+    title: "Moving speed greater than 5 km/h",
+    color: "#10B981", // Green
+    condition: (v) => (v.online === "online" || v.online === "ack") && Number(v.speed) > 5,
   },
   {
     key: "slow",
-    label: "Slow",
-    // title: "Vehicle speed is < 5 KM/H",
-    title: "Vehicle speed is less than 5 KM/H",
-    color: "#95D8F0", // Light Blue
-    condition: (v) =>
-      Number(v.speed) < 5 && Number(v.speed) > 0 && v.online === "online",
+    label: "Speed < 5 km/h",
+    title: "Vehicle speed is less than 5 km/h (Engine On / Idle)",
+    color: "#3B82F6", // Blue
+    condition: (v) => {
+      const engOn =
+        v.engine_status === true ||
+        v.engine_status === "true" ||
+        v.engine_status === "on" ||
+        v.engine_status === 1 ||
+        v.is_engine_on === true ||
+        v.is_engine_on === "true" ||
+        v.is_engine_on === "on" ||
+        v.engine === "on" ||
+        v.vts_device?.engine_status === true ||
+        v.vts_device?.engine_status === "true" ||
+        v.vts_device?.engine_status === "on" ||
+        v.vts_device?.is_engine_on === true;
+      return (v.online === "online" || v.online === "ack") && Number(v.speed) <= 5 && Boolean(engOn);
+    },
   },
   {
     key: "recent_off",
-    label: "Recently Off",
-    title: "Engine has been turned off recently",
-    color: "#F0C695", // Orange/Tan
-    condition: (v) => v.engine === "off" && v.online === "online",
+    label: "Engine Recently Off",
+    title: "Engine Recently Off (turned off within 1 hour)",
+    color: "#F97316", // Orange
+    condition: (v) => {
+      const engOn =
+        v.engine_status === true ||
+        v.engine_status === "true" ||
+        v.engine_status === "on" ||
+        v.engine_status === 1 ||
+        v.is_engine_on === true ||
+        v.is_engine_on === "true" ||
+        v.is_engine_on === "on" ||
+        v.engine === "on" ||
+        v.vts_device?.engine_status === true ||
+        v.vts_device?.engine_status === "true" ||
+        v.vts_device?.engine_status === "on" ||
+        v.vts_device?.is_engine_on === true;
+      const isRecent = Boolean(v.is_recently_off || v.vts_device?.is_recently_off);
+      return (v.online === "online" || v.online === "ack") && !engOn && isRecent;
+    },
   },
   {
     key: "off",
-    label: "Off",
-    title: "Engine is currently turned off",
-    color: "#F09D95", // Pink/Red
-    condition: (v) => v.engine === "off" && v.online === "online",
+    label: "Engine Off",
+    title: "Device Online But Engine Off",
+    color: "#EF4444", // Red
+    condition: (v) => {
+      const engOn =
+        v.engine_status === true ||
+        v.engine_status === "true" ||
+        v.engine_status === "on" ||
+        v.engine_status === 1 ||
+        v.is_engine_on === true ||
+        v.is_engine_on === "true" ||
+        v.is_engine_on === "on" ||
+        v.engine === "on" ||
+        v.vts_device?.engine_status === true ||
+        v.vts_device?.engine_status === "true" ||
+        v.vts_device?.engine_status === "on" ||
+        v.vts_device?.is_engine_on === true;
+      const isRecent = Boolean(v.is_recently_off || v.vts_device?.is_recently_off);
+      return (v.online === "online" || v.online === "ack") && !engOn && !isRecent;
+    },
   },
   {
     key: "offline",
-    label: "Offline",
-    title: "Vehicle is Offline and Data received more than 24 hrs ago",
-    color: "#787878", // Gray
-    condition: (v) => v.online !== "online",
+    label: "Device Offline",
+    title: "Device Offline",
+    color: "#9E9E9E", // Grey
+    condition: (v) => v.online !== "online" && v.online !== "ack",
   },
 ];
 
 export const getVehicleWaveColor = (vehicle) => {
-  // console.log(vehicle);
-  const speed = Number(vehicle?.speed ?? vehicle?.device_data?.speed ?? 0);
-  const online = vehicle?.online ?? vehicle?.device_data?.online ?? "offline";
+  if (!vehicle) return "#9E9E9E";
 
-  // Determine engine state: prefer explicit fields, otherwise infer from speed
-  let engineState = null;
-  if (
-    vehicle &&
-    vehicle.engine_status !== undefined &&
-    vehicle.engine_status !== null
-  ) {
-    engineState = String(vehicle.engine_status);
-  } else if (
-    vehicle &&
-    vehicle.engine !== undefined &&
-    vehicle.engine !== null
-  ) {
-    engineState = String(vehicle.engine);
-  } else {
-    const minMoving = Number(vehicle?.device_data?.min_moving_speed ?? 5);
-    engineState = speed >= minMoving ? "on" : "off";
+  // If the backend already provided a canonical hex color, check it first
+  if (vehicle.status_color && vehicle.status_color.startsWith("#")) {
+    return vehicle.status_color;
+  }
+  if (vehicle.icon_color_hex && vehicle.icon_color_hex.startsWith("#")) {
+    return vehicle.icon_color_hex;
+  }
+  if (vehicle.vts_device?.icon_color_hex && vehicle.vts_device.icon_color_hex.startsWith("#")) {
+    return vehicle.vts_device.icon_color_hex;
   }
 
-  const normalized = {
-    ...vehicle,
-    speed,
-    online,
-    engine: engineState,
-    engine_status: engineState,
-  };
+  const speed = Number(
+    vehicle?.speed ??
+    vehicle?.vts_device?.speed ??
+    vehicle?.device_data?.speed ??
+    0
+  );
 
-  const status = STATUS_CONFIG.find((s) => s.condition(normalized));
-  return status?.color ?? "#787878";
+  const rawOnline = String(
+    vehicle?.online ??
+    vehicle?.vts_device?.online ??
+    vehicle?.device_data?.online ??
+    "offline"
+  ).toLowerCase();
+
+  const isOnline = rawOnline === "online" || rawOnline === "ack";
+
+  // 1. Device Offline: Grey
+  if (!isOnline) {
+    return "#9E9E9E";
+  }
+
+  // 5. Moving speed greater than 5 km/h (Green)
+  if (speed > 5) {
+    return "#10B981";
+  }
+
+  // Determine engine state
+  let isEngineOn = false;
+  if (vehicle.engine_status !== undefined && vehicle.engine_status !== null) {
+    isEngineOn =
+      vehicle.engine_status === true ||
+      vehicle.engine_status === "true" ||
+      vehicle.engine_status === "on" ||
+      vehicle.engine_status === 1 ||
+      vehicle.engine_status === "1";
+  } else if (
+    vehicle.vts_device?.engine_status !== undefined &&
+    vehicle.vts_device?.engine_status !== null
+  ) {
+    const es = vehicle.vts_device.engine_status;
+    isEngineOn =
+      es === true || es === "true" || es === "on" || es === 1 || es === "1";
+  } else if (vehicle.engine !== undefined && vehicle.engine !== null) {
+    isEngineOn =
+      vehicle.engine === "on" ||
+      vehicle.engine === true ||
+      vehicle.engine === 1 ||
+      vehicle.engine === "1";
+  } else if (Array.isArray(vehicle.sensors)) {
+    const accSensor = vehicle.sensors.find((s) => s.name === "acc");
+    isEngineOn = accSensor
+      ? accSensor.value === "1" || accSensor.value === 1 || accSensor.value === true
+      : false;
+  } else if (Array.isArray(vehicle.vts_device?.sensors)) {
+    const accSensor = vehicle.vts_device.sensors.find((s) => s.name === "acc");
+    isEngineOn = accSensor
+      ? accSensor.value === "1" || accSensor.value === 1 || accSensor.value === true
+      : false;
+  } else {
+    isEngineOn = speed > 5;
+  }
+
+  // 4. Vehicle speed is less than 5 km/h (Blue)
+  // When vehicle engine is ON and speed <= 5 km/h
+  if (isEngineOn && speed <= 5) {
+    return "#3B82F6";
+  }
+
+  // Determine if engine was recently turned off
+  const now = Date.now();
+  let engineOffTime =
+    vehicle.engine_off_time ||
+    vehicle.engine_off_at ||
+    vehicle.vts_device?.engine_off_time ||
+    vehicle.vts_device?.engine_off_at;
+
+  if (!engineOffTime) {
+    const timeVal = vehicle.time || vehicle.vts_device?.time || vehicle.gpsTime;
+    const ts = vehicle.timestamp || vehicle.vts_device?.timestamp;
+    if (ts) {
+      const ms = Number(ts) * (Number(ts) < 1e11 ? 1000 : 1);
+      if (!isNaN(ms)) engineOffTime = ms;
+    } else if (timeVal) {
+      const parsed = new Date(timeVal).getTime();
+      if (!isNaN(parsed)) engineOffTime = parsed;
+    }
+  }
+
+  const isRecentlyOff = Boolean(
+    vehicle.is_recently_off ||
+    vehicle.recently_off ||
+    vehicle.recent_off ||
+    vehicle.vts_device?.is_recently_off ||
+    vehicle.status === "recent_off" ||
+    (engineOffTime &&
+      now - new Date(engineOffTime).getTime() <= 60 * 60 * 1000 &&
+      now - new Date(engineOffTime).getTime() >= 0)
+  );
+
+  // 3. Engine Recently Off: Orange
+  if (isRecentlyOff) {
+    return "#F97316";
+  }
+
+  // 2. Device Online But Engine Off (Red Colour)
+  return "#EF4444";
 };

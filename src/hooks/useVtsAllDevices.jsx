@@ -2,8 +2,6 @@ import { useMemo, useEffect } from "react";
 import useDataQuery from "./useDataQuery";
 import useSelectedImeis from "./useSelectedImeis";
 
-const POLL_MS = Number(import.meta.env.VITE_POLL_MS) || 10000;
-
 const useVtsAllDevices = () => {
   const {
     data: allSubsData,
@@ -11,11 +9,12 @@ const useVtsAllDevices = () => {
     error: errorDevices,
     refetch: refetchDevices,
   } = useDataQuery(
-    ["vts-subscriptions"],
+    ["vts-all-devices"],
     "/api/vts/customer/subscriptions",
     true,
     {
-      refetchInterval: POLL_MS,
+      refetchInterval: 1000,
+      refetchIntervalInBackground: true,
       staleTime: 0,
     },
   );
@@ -23,7 +22,7 @@ const useVtsAllDevices = () => {
   const allDevices = useMemo(() => {
     if (!Array.isArray(allSubsData)) return [];
     return allSubsData
-      .map((sub) => sub.vts_device)
+      .map((sub) => sub.vts_device || sub)
       .filter((d) => d && typeof d === "object");
   }, [allSubsData]);
 
@@ -34,12 +33,16 @@ const useVtsAllDevices = () => {
   );
 
   const filteredDevices = useMemo(() => {
-    if (!allDevices.length || !selectedImeis.length) return [];
-    const imeiSet = new Set(selectedImeis);
-    return allDevices.filter((device) => {
-      const imei = device?.device_data?.imei ?? device?.imei ?? null;
-      return imei && imeiSet.has(imei);
-    });
+    if (!allDevices.length) return [];
+    if (Array.isArray(selectedImeis)) {
+      if (selectedImeis.length === 0) return [];
+      const imeiSet = new Set(selectedImeis);
+      return allDevices.filter((device) => {
+        const imei = device?.device_data?.imei ?? device?.imei ?? null;
+        return imei && imeiSet.has(imei);
+      });
+    }
+    return allDevices;
   }, [allDevices, selectedImeis]);
 
   useEffect(() => {

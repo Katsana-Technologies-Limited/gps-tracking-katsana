@@ -1,14 +1,24 @@
+import useReverseGeocode from "../../hooks/useReverseGeocode";
+
 const NearByLocation = ({ vehicleData }) => {
   const lat = vehicleData?.lat;
   const lng = vehicleData?.lng;
+  const { place, loading } = useReverseGeocode(lat, lng, Boolean(lat && lng && lat !== "-" && lng !== "-"));
+
+  const landmark = place?.name || place?.Address || (loading ? "Locating..." : "Nearby Location");
+  const address = place?.Address && place?.Address !== place?.name ? place.Address : "";
 
   return (
     <div className=" px-1 py-3 w-full max-w-70 flex flex-col justify-between relative ">
       <div className="z-10">
         <p className="text-[14px] leading-tight text-gray-800 font-medium">
-          CEMEC Canteen, Comilla Sadar Dakshin Upazila, Chittagong Division (1
-          Km)
+          {landmark}
         </p>
+        {address && (
+          <p className="text-[12px] text-gray-500 line-clamp-2 mt-0.5">
+            {address}
+          </p>
+        )}
         <a
           href={`https://www.google.com/maps?q=${lat},${lng}`}
           target="_blank"

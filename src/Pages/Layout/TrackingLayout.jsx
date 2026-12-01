@@ -3,6 +3,8 @@ import TrackingSidebar from "./TrackingSidebar";
 import TrackingTopBar from "./TrackingTopBar";
 import { Outlet, useLocation } from "react-router-dom";
 import VehicleStatusDrawer from "../../components/common/VehicleStatusDrawer";
+import AlertNotificationDropdown from "../../components/common/AlertNotificationDropdown";
+import AIAssistantWidget from "../../components/common/AIAssistantWidget";
 
 export default function TrackingLayout() {
   const location = useLocation();
@@ -14,6 +16,7 @@ export default function TrackingLayout() {
     "/dashboard/profile",
     "/dashboard/payment",
     "/dashboard/support",
+    "/dashboard/ai-assistant",
   ];
 
   useEffect(() => {
@@ -85,11 +88,13 @@ export default function TrackingLayout() {
         }`}
       >
         <div className="sticky top-0 h-2 lg:h-3 w-full z-20 bg-primary-gray" />
+        <AlertNotificationDropdown />
         <TrackingTopBar onMenuClick={() => setIsMobileMenuOpen((s) => !s)} />
 
         <div className="p-1 min-h-screen">
           {!hideDrawer && <VehicleStatusDrawer />}
           <Outlet />
+          {!location.pathname.startsWith("/dashboard/ai-assistant") && <AIAssistantWidget />}
         </div>
       </main>
     </div>

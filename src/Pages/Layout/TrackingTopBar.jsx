@@ -1,9 +1,25 @@
 /* eslint-disable no-unused-vars */
 import { useState, useRef, useEffect } from "react";
-import { Archive, CarFront, Headset, Menu } from "lucide-react";
-import { User } from "lucide-react";
+import {
+  Archive,
+  CarFront,
+  Headset,
+  Menu,
+  Bell,
+  BellOff,
+  AlertTriangle,
+  ArrowRight,
+  User,
+  Zap,
+  Battery,
+  ShieldAlert,
+  Cpu,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import LogoutButton from "./LogoutButton";
+import useDataQuery from "../../hooks/useDataQuery";
+import useAlertNotificationsSetting from "../../hooks/useAlertNotificationsSetting";
+import { useAxios } from "../../hooks/useAxios";
 
 const IconBell = () => (
   <svg
@@ -39,7 +55,34 @@ const IconSearch = () => (
 
 const TrackingTopBar = ({ onMenuClick }) => {
   const [showProfile, setShowProfile] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
   const profileRef = useRef(null);
+  const notificationsRef = useRef(null);
+  const { alertsEnabled, toggleAlertsEnabled } = useAlertNotificationsSetting();
+  const axiosUrl = useAxios();
+
+  const { data: alarmData, refetch: refetchAlarms } = useDataQuery(
+    ["topbar-alarms"],
+    "/api/vts/customer/alarms",
+    true,
+    {
+      refetchInterval: 5000,
+      refetchIntervalInBackground: true,
+      staleTime: 2000,
+    }
+  );
+
+  const alarms = Array.isArray(alarmData?.alarms) ? alarmData.alarms : [];
+  const activeAlertsCount = alarms.filter((a) => !a.resolved).length;
+
+  const handleResolveAll = async () => {
+    try {
+      await axiosUrl.post("/api/vts/alarms/resolve-all");
+      refetchAlarms();
+    } catch (e) {
+      console.warn("Resolve all alarms error:", e);
+    }
+  };
 
   useEffect(() => {
     function onDoc(e) {
@@ -50,35 +93,17 @@ const TrackingTopBar = ({ onMenuClick }) => {
       ) {
         setShowProfile(false);
       }
+      if (
+        showNotifications &&
+        notificationsRef.current &&
+        !notificationsRef.current.contains(e.target)
+      ) {
+        setShowNotifications(false);
+      }
     }
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
-  }, [showProfile]);
-  const [showActions, setShowActions] = useState(false);
-  const [showSearch, setShowSearch] = useState(false);
-  const actionsRef = useRef(null);
-  const searchRef = useRef(null);
-
-  useEffect(() => {
-    function onDoc(e) {
-      const t = e.target;
-      if (
-        showActions &&
-        actionsRef.current &&
-        !actionsRef.current.contains(t)
-      ) {
-        setShowActions(false);
-      }
-    }
-    document.addEventListener("click", onDoc);
-    return () => document.removeEventListener("click", onDoc);
-  }, [showActions]);
-
-  useEffect(() => {
-    if (showSearch && searchRef.current) {
-      searchRef.current.focus();
-    }
-  }, [showSearch]);
+  }, [showProfile, showNotifications]);
 
   return (
     <div className="bg-white rounded-xl px-2 sm:px-4 shadow-[0_2px_8px_0_rgba(16,30,54,0.08)] py-1.5 mb-4 w-full lg:w-2/3 ml-auto flex items-center justify-between">
@@ -114,9 +139,182 @@ const TrackingTopBar = ({ onMenuClick }) => {
         </div>
       </div>
       <div className="flex items-center gap-2 ml-auto">
-        <button className="rounded-full cursor-pointer hover:bg-orange-50 text-orange-500 p-1.5 transition">
-          <IconBell />
+        {/* Alert Notifications ON / OFF Toggle */}
+        <button
+          type="button"
+          onClick={toggleAlertsEnabled}
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer shadow-2xs ${
+            alertsEnabled
+              ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
+              : "bg-gray-100 text-gray-500 border-gray-300 hover:bg-gray-200"
+          }`}
+          title={
+            alertsEnabled
+              ? "Alert Notifications: ON (Click to turn OFF)"
+              : "Alert Notifications: OFF (Click to turn ON)"
+          }
+        >
+          {alertsEnabled ? (
+            <Bell size={13} className="text-emerald-600 animate-pulse" />
+          ) : (
+            <BellOff size={13} className="text-gray-400" />
+          )}
+          <span className="hidden sm:inline">Alerts:</span>
+          <span className="font-bold">{alertsEnabled ? "ON" : "OFF"}</span>
         </button>
+
+        {/* Notifications Dropdown & Bell */}
+        <div className="relative" ref={notificationsRef}>
+          <button
+            type="button"
+            onClick={() => setShowNotifications((v) => !v)}
+            className="relative rounded-full cursor-pointer hover:bg-orange-50 text-orange-500 p-1.5 transition flex items-center justify-center focus:outline-none"
+            title={
+              activeAlertsCount > 0
+                ? `${activeAlertsCount} Unresolved Alerts`
+                : "Alert Notifications"
+            }
+          >
+            <IconBell />
+            {activeAlertsCount > 0 && (
+              <span className="absolute top-0 right-0 flex h-4 min-w-[16px] items-center justify-center px-1 text-[10px] font-extrabold text-white bg-red-500 rounded-full border-2 border-white shadow-xs">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-60"></span>
+                <span className="relative">
+                  {activeAlertsCount > 99 ? "99+" : activeAlertsCount}
+                </span>
+              </span>
+            )}
+          </button>
+
+          {showNotifications && (
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden font-hind animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="p-3 bg-linear-to-r from-orange-500 to-amber-500 text-white flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Bell size={16} />
+                  <span className="font-bold text-sm">Alert Notifications</span>
+                  {activeAlertsCount > 0 && (
+                    <span className="bg-white text-orange-600 text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                      {activeAlertsCount} Active
+                    </span>
+                  )}
+                </div>
+                {activeAlertsCount > 0 && (
+                  <button
+                    onClick={handleResolveAll}
+                    className="text-[11px] bg-white/20 hover:bg-white/30 text-white px-2 py-0.5 rounded cursor-pointer transition font-medium"
+                    title="Mark all active alerts as resolved"
+                  >
+                    Clear All
+                  </button>
+                )}
+              </div>
+
+              <div className="max-h-72 overflow-y-auto divide-y divide-gray-100 scrollbar-thin">
+                {alarms.length === 0 ? (
+                  <div className="p-6 text-center text-gray-400 text-xs">
+                    No active notifications
+                  </div>
+                ) : (
+                  alarms.slice(0, 6).map((a) => {
+                    const code = String(a.alarm_code || a.type || "").toUpperCase();
+                    const lbl = String(a.alarm_label || "").toLowerCase();
+                    const isHarshBrake = code.includes("BRAK");
+                    const isHarshAccel = code.includes("ACCEL");
+                    const isSpeed = code.includes("SPEED");
+                    const isSensor = ["ACC", "POWER", "BATTERY", "RELAY", "DOOR", "TOWING", "TAMPER", "PULL", "VIBRATION", "SOS", "TEMP", "FUEL"].some(k => code.includes(k) || lbl.includes(k.toLowerCase())) || Boolean(a.sensorType || a.sensorAlert);
+
+                    const targetUrl = isHarshBrake
+                      ? "/dashboard/alert/harsh-brake"
+                      : isHarshAccel
+                      ? "/dashboard/alert/harsh-acceleration"
+                      : isSpeed
+                      ? "/dashboard/alert/overspeed"
+                      : isSensor
+                      ? `/dashboard/vehicles/sensors?imei=${a.imei || a.device_id || ""}`
+                      : "/dashboard/alert";
+
+                    const getAlertIcon = () => {
+                      if (code.includes("ACC") || code.includes("POWER") || code.includes("RELAY")) return <Zap size={15} />;
+                      if (code.includes("BATTERY")) return <Battery size={15} />;
+                      if (code.includes("TAMPER") || code.includes("PULL") || code.includes("TOWING") || code.includes("SOS")) return <ShieldAlert size={15} />;
+                      if (isSensor) return <Cpu size={15} />;
+                      return <AlertTriangle size={15} />;
+                    };
+
+                    return (
+                      <Link
+                        key={a.id}
+                        to={targetUrl}
+                        onClick={() => setShowNotifications(false)}
+                        className={`p-3 flex items-start gap-2.5 hover:bg-orange-50/60 transition block ${
+                          !a.resolved ? "bg-amber-50/30" : ""
+                        }`}
+                      >
+                        <div
+                          className={`p-1.5 rounded-lg shrink-0 mt-0.5 ${
+                            !a.resolved
+                              ? isSensor
+                                ? "bg-orange-100 text-[#FE8D1C]"
+                                : "bg-red-100 text-red-600"
+                              : "bg-gray-100 text-gray-500"
+                          }`}
+                        >
+                          {getAlertIcon()}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-semibold text-xs text-gray-800 truncate">
+                              {a.registration_no || a.device_id || "Vehicle"}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {isSensor && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-orange-100 text-[#FE8D1C]">
+                                  Sensor
+                                </span>
+                              )}
+                              {a.speed > 0 && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-gray-100 text-gray-600 font-semibold">
+                                  {Math.round(a.speed)} km/h
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-xs text-gray-600 truncate mt-0.5">
+                            {a.alarm_label || "Vehicle Alert"}
+                          </p>
+                          <span className="text-[10px] text-gray-400">
+                            {a.device_time
+                              ? new Date(a.device_time).toLocaleTimeString(
+                                  "en-GB",
+                                  {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                    hour12: true,
+                                  }
+                                )
+                              : "-"}
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="p-2.5 border-t border-gray-100 bg-gray-50 text-center">
+                <Link
+                  to="/dashboard/alert"
+                  onClick={() => setShowNotifications(false)}
+                  className="text-xs font-bold text-primary-orange hover:text-orange-600 flex items-center justify-center gap-1"
+                >
+                  <span>Open Full Alert Center</span>
+                  <ArrowRight size={13} />
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
+
         <button className="rounded-full cursor-pointer hover:bg-orange-50 text-orange-500 p-1.5 transition">
           <Headset />
         </button>

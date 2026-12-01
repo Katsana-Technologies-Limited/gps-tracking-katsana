@@ -1,4 +1,4 @@
-import useBarikoiReverse from "../../hooks/useBarikoiReverse";
+import useReverseGeocode from "../../hooks/useReverseGeocode";
 
 export default function NearbyLandmarkCell({
   lat,
@@ -6,7 +6,7 @@ export default function NearbyLandmarkCell({
   suspended,
   enabled = true,
 }) {
-  const { place } = useBarikoiReverse(lat, lng, enabled);
+  const { place, loading } = useReverseGeocode(lat, lng, enabled);
 
   if (suspended) {
     return (
@@ -21,33 +21,22 @@ export default function NearbyLandmarkCell({
     );
   }
 
+  const landmark = place?.name || (loading ? "Locating nearby landmark..." : "Nearby Location");
+  const address = place?.Address && place?.Address !== place?.name ? place.Address : "";
+
   return (
     <div>
-      {place && (place.name || place.Address) ? (
-        <>
-          {place.name && (
-            <div className="text-sm text-gray-700 font-semibold truncate">
-              {place.name}
-            </div>
-          )}
-          {place.Address && (
-            <div className="text-xs text-gray-500 truncate">
-              {place.Address}
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="text-xs text-gray-400">Location not found</div>
+      <div className="text-sm text-gray-800 font-semibold truncate" title={landmark}>
+        {landmark}
+      </div>
+      {address && (
+        <div className="text-xs text-gray-500 truncate" title={address}>
+          {address}
+        </div>
       )}
-      <a
-        href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="block text-xs text-gray-500 hover:text-orange-500"
-        title={`${lat}, ${lng}`}
-      >
-        {lat}, {lng}
-      </a>
+      <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 font-medium mt-0.5">
+        <span>📍 {Number(lat).toFixed(4)}, {Number(lng).toFixed(4)}</span>
+      </span>
     </div>
   );
 }

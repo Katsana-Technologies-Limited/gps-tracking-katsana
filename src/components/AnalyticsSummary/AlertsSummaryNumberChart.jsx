@@ -1,38 +1,128 @@
+/* eslint-disable no-unused-vars */
+import React, { useMemo } from "react";
+import { useSelector } from "react-redux";
+import useDataQuery from "../../hooks/useDataQuery";
+
 const AlertsSummaryNumberChart = () => {
-  const alertsTable = [
-    { date: "Sat, 25 Dec", trips: 12, over: 0, out: 0 },
-    { date: "Sun, 26 Dec", trips: 9, over: 0, out: 0 },
-    { date: "Mon, 27 Dec", trips: 10, over: 0, out: 0 },
-    { date: "Tue, 28 Dec", trips: 8, over: 0, out: 0 },
-    { date: "Wed, 29 Dec", trips: 6, over: 0, out: 0 },
-    { date: "Thu, 30 Dec", trips: 10, over: 0, out: 0 },
-    { date: "Fri, 31 Dec", trips: 11, over: 0, out: 0 },
-  ];
+  const selectedImeis = useSelector((state) => state.vehicles?.selectedImeis);
+  const selectedLastImei = useSelector(
+    (state) => state.vehicles?.selectedLastImei
+  );
+
+  let imeiQuery = "";
+  if (selectedImeis && selectedImeis.length === 1) {
+    imeiQuery = `?imei=${selectedImeis[0]}`;
+  } else if (selectedImeis && selectedImeis.length > 1) {
+    imeiQuery = `?imei=${selectedImeis.join(",")}`;
+  } else if (selectedLastImei) {
+    imeiQuery = `?imei=${selectedLastImei}`;
+  }
+
+  const queryKeyParam = selectedImeis && selectedImeis.length > 0
+    ? selectedImeis.slice().sort().join(",")
+    : (selectedLastImei || "all");
+
+  const url = `/api/vts/analytics/alerts-summary${imeiQuery}`;
+
+  const { data: responseData, isLoading } = useDataQuery(
+    ["alerts-summary", queryKeyParam],
+    url,
+    true,
+    { refetchInterval: 15000 }
+  );
+
+  const alertsTable = useMemo(() => {
+    if (responseData?.days && Array.isArray(responseData.days) && responseData.days.length > 0) {
+      return responseData.days;
+    }
+
+    // Dynamic rolling 7 days fallback
+    const fallback = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const weekday = d.toLocaleDateString("en-GB", { weekday: "short" });
+      const dayMonth = d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+      fallback.push({
+        date: `${weekday}, ${dayMonth}`,
+        dateFormatted: `${weekday}, ${dayMonth}`,
+        trips: 0,
+        over: 0,
+        out: 0,
+        alerts: 0,
+      });
+    }
+    return fallback;
+  }, [responseData]);
+
+  const totalTrips = responseData?.totalTrips !== undefined
+    ? responseData.totalTrips
+    : alertsTable.reduce((sum, r) => sum + (Number(r.trips) || 0), 0);
+
+  const totalAlerts = responseData?.totalAlerts !== undefined
+    ? responseData.totalAlerts
+    : alertsTable.reduce((sum, r) => sum + (Number(r.alerts || (r.over + r.out)) || 0), 0);
+
   return (
     <div className="min-h-57.5 p-2">
-      <div className="font-semibold text-base text-gray-600 mb-8">
-        Last 7 Days Alerts, Summary
+      <div className="flex items-center justify-between mb-4">
+        <div className="font-semibold text-base text-gray-600">
+          Last 7 Days Alerts, Summary
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-100">
+            {totalTrips} Trips
+          </span>
+          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-600">
+            {totalAlerts} Alerts
+          </span>
+        </div>
       </div>
-      <table className="text-xs w-full mt-3">
-        <thead>
-          <tr className="text-gray-400 mb-2">
-            <th>Date</th>
-            <th>Trips</th>
-            <th>Over Speed</th>
-            <th>Forced Out</th>
-          </tr>
-        </thead>
-        <tbody>
-          {alertsTable.map((row) => (
-            <tr key={row.date}>
-              <td className="p-1">{row.date}</td>
-              <td className="text-center p-2">{row.trips}</td>
-              <td className="text-center p-2">{row.over}</td>
-              <td className="text-center p-2">{row.out}</td>
+
+      <div className="overflow-x-auto">
+        <table className="text-xs w-full mt-2">
+          <thead>
+            <tr className="text-gray-400 border-b border-gray-100 pb-2">
+              <th className="text-left font-medium p-1 pb-2">Date</th>
+              <th className="text-center font-medium p-2 pb-2">Trips</th>
+              <th className="text-center font-medium p-2 pb-2">Over Speed</th>
+              <th className="text-center font-medium p-2 pb-2">Fenced Out</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {alertsTable.map((row, index) => {
+              const displayDate = row.dateFormatted || row.date;
+              const hasAlerts = (Number(row.over) || 0) > 0 || (Number(row.out) || 0) > 0;
+              return (
+                <tr
+                  key={row.date || index}
+                  className={`transition-colors hover:bg-orange-50/40 ${
+                    hasAlerts ? "bg-amber-50/20" : ""
+                  }`}
+                >
+                  <td className="p-1.5 font-medium text-gray-700">{displayDate}</td>
+                  <td className="text-center p-1.5 font-medium text-gray-600">
+                    <span className={Number(row.trips) > 0 ? "text-blue-600 font-semibold" : "text-gray-400"}>
+                      {row.trips}
+                    </span>
+                  </td>
+                  <td className="text-center p-1.5">
+                    <span className={Number(row.over) > 0 ? "px-1.5 py-0.5 rounded bg-red-100 text-red-600 font-semibold" : "text-gray-400"}>
+                      {row.over}
+                    </span>
+                  </td>
+                  <td className="text-center p-1.5">
+                    <span className={Number(row.out) > 0 ? "px-1.5 py-0.5 rounded bg-orange-100 text-orange-600 font-semibold" : "text-gray-400"}>
+                      {row.out}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

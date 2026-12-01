@@ -67,10 +67,9 @@ export default function TrackingSidebar({
       return;
     }
 
-    if (label === "Analytics & Summary") {
-      if (!isOpen) setIsOpen(true);
-    } else {
-      setIsOpen(false);
+    // On desktop, keep sidebar open so all screens and menu options remain clearly visible
+    if (!isOpen) {
+      setIsOpen(true);
     }
   };
 
@@ -140,8 +139,15 @@ export default function TrackingSidebar({
             className={`object-contain mb-4 transition-all duration-300 lg:duration-400 lg:ease-in-out ${isOpen ? "w-28 h-10" : "w-10 h-10"}`}
           />
           {isOpen && (
-            <div className="text-primary-green font-semibold text-base text-left w-full">
-              {data?.company || ""}
+            <div className="flex flex-col text-left w-full px-1">
+              <span className="text-primary-green font-semibold text-sm truncate">
+                {data?.company || data?.name || "Customer Account"}
+              </span>
+              {data?.username && (
+                <span className="text-xs text-slate-500 font-medium truncate">
+                  @{data.username}
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -317,8 +323,15 @@ export default function TrackingSidebar({
           }`}
         />
         {isOpen && (
-          <div className="text-primary-green font-semibold text-base text-center w-full">
-            {data?.company || ""}
+          <div className="flex flex-col items-center text-center w-full px-2">
+            <span className="text-primary-green font-semibold text-sm truncate w-full">
+              {data?.company || data?.name || "Customer Account"}
+            </span>
+            {data?.username && (
+              <span className="text-xs text-slate-500 font-medium truncate w-full">
+                @{data.username}
+              </span>
+            )}
           </div>
         )}
       </div>

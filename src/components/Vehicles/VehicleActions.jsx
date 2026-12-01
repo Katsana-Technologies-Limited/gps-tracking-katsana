@@ -7,7 +7,7 @@ const VehicleActions = ({ vehicle }) => {
     {
       label: "Map",
       title: "Location Report",
-      path: `/reports/location?identifier=${identifier}`,
+      path: `/dashboard/reports/location?identifier=${identifier}`,
       icon: (
         <svg
           className="w-6 h-6"
@@ -33,7 +33,7 @@ const VehicleActions = ({ vehicle }) => {
     {
       label: "History",
       title: "Hourly Distance Report",
-      path: `/reports/distance-report/hourly?identifier=${identifier}`,
+      path: `/dashboard/reports/hourly-distance?identifier=${identifier}`,
       icon: (
         <svg
           className="w-6 h-6"
@@ -53,7 +53,7 @@ const VehicleActions = ({ vehicle }) => {
     {
       label: "Engine",
       title: "Engine Report",
-      path: `/reports/engine?identifier=${identifier}`,
+      path: `/dashboard/reports/engine?identifier=${identifier}`,
       icon: (
         <svg
           className="w-6 h-6"
@@ -73,7 +73,7 @@ const VehicleActions = ({ vehicle }) => {
     {
       label: "Speed",
       title: "Over Speed Report",
-      path: `/activity/alerts/overspeed?identifier=${identifier}`,
+      path: `/dashboard/alert/overspeed?identifier=${identifier}`,
       icon: (
         <svg
           className="w-6 h-6"
@@ -93,7 +93,7 @@ const VehicleActions = ({ vehicle }) => {
     {
       label: "Route",
       title: "Vehicle Route",
-      path: `/location/vehicle-route?identifier=${identifier}`,
+      path: `/dashboard/vehicles/vehicle-route?imei=${identifier}`,
       icon: (
         <svg
           className="w-6 h-6"
@@ -110,11 +110,38 @@ const VehicleActions = ({ vehicle }) => {
         </svg>
       ),
     },
+    {
+      label: "Sensors",
+      title: "Jimi IoT Sensors",
+      path: `/dashboard/vehicles/sensors?imei=${identifier}`,
+      icon: (
+        <svg
+          className="w-6 h-6"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <rect x="9" y="9" width="6" height="6" />
+          <path d="M9 1v3" />
+          <path d="M15 1v3" />
+          <path d="M9 20v3" />
+          <path d="M15 20v3" />
+          <path d="M20 9h3" />
+          <path d="M20 14h3" />
+          <path d="M1 9h3" />
+          <path d="M1 14h3" />
+        </svg>
+      ),
+    },
   ];
 
   return (
     <div>
-      <div className="px-1 py-3 grid grid-cols-5 gap-2">
+      <div className="px-1 py-3 grid grid-cols-6 gap-1.5">
         {actions.map((action, index) => (
           <div key={index} className="relative group flex justify-center">
             {/* 💬 Tooltip (White BG, Black Text) */}

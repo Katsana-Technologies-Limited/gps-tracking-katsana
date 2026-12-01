@@ -20,6 +20,9 @@ import MonthlyKPLCostReport from "./components/Reports/MonthlyKPLCostReport";
 import VehicleActivityReport from "./components/Reports/VehicleActivityReport";
 import MonthlyModelSummaryReport from "./components/Reports/MonthlyModelSummaryReport";
 import Alert from "./Pages/Routes/Alert";
+import OverspeedAlert from "./Pages/Routes/OverspeedAlert";
+import HarshAccelerationAlert from "./Pages/Routes/HarshAccelerationAlert";
+import HarshBrakeAlert from "./Pages/Routes/HarshBrakeAlert";
 import Maintenance from "./Pages/Routes/Maintenance";
 import Support from "./Pages/Routes/Support";
 import Payment from "./Pages/Routes/Payment";
@@ -34,7 +37,10 @@ import FindHelp from "./components/Vehicles/FindHelp";
 import LocationShareList from "./components/Vehicles/LocationShareList";
 import RouteShareList from "./components/Vehicles/RouteShareList";
 import GeoFence from "./components/Vehicles/GeoFence";
+import VehicleSensors from "./components/Vehicles/VehicleSensors";
 import DailyAnalytics from "./components/Drive Mark/DailyAnalytics";
+import MonthlyAnalytics from "./components/Drive Mark/MonthlyAnalytics";
+import DrivingHazard from "./components/Drive Mark/DrivingHazard";
 import VehicleCurrentLocationa from "./components/Vehicles/VehicleCurrentLocationa";
 
 const App = () => {
@@ -66,6 +72,7 @@ const App = () => {
             <Route path="vehicles/vehicle-route" element={<VehicleRoute />} />
             <Route path="vehicles/vehicle-alerts" element={<VehicleAlerts />} />
             <Route path="vehicles/find-help" element={<FindHelp />} />
+            <Route path="vehicles/sensors" element={<VehicleSensors />} />
             <Route
               path="vehicles/location-share-list"
               element={<LocationShareList />}
@@ -113,20 +120,75 @@ const App = () => {
               path="reports/monthly-model-summary"
               element={<MonthlyModelSummaryReport />}
             />
+            {/* Drive Mark */}
+            <Route path="drive-mark" element={<DailyAnalytics />} />
             <Route
               path="drive-mark/daily-analytics"
               element={<DailyAnalytics />}
             />
+            <Route
+              path="drive-mark/monthly-analytics"
+              element={<MonthlyAnalytics />}
+            />
+            <Route
+              path="drive-mark/driving-hazard"
+              element={<DrivingHazard />}
+            />
+            <Route
+              path="drive-mark/vehicle"
+              element={<DailyAnalytics />}
+            />
+            <Route
+              path="drive-mark/monthly-drive-health"
+              element={<DailyAnalytics />}
+            />
+            <Route
+              path="drive-mark/driving-hour-report"
+              element={<DailyAnalytics />}
+            />
+
+            {/* Alert */}
             <Route path="alert" element={<Alert />} />
+            <Route path="alert/overspeed" element={<OverspeedAlert />} />
+            <Route
+              path="alert/harsh-acceleration"
+              element={<HarshAccelerationAlert />}
+            />
+            <Route path="alert/harsh-brake" element={<HarshBrakeAlert />} />
+            <Route path="alert/panic" element={<Alert />} />
+            <Route path="alert/driving-fatigue" element={<Alert />} />
+            <Route path="alert/offline" element={<Alert />} />
+            <Route path="alert/disconnection" element={<Alert />} />
+            <Route path="alert/geo-fence" element={<GeoFence />} />
+            <Route path="alert/long-runtime" element={<Alert />} />
+            <Route path="alert/legal" element={<Alert />} />
+            <Route path="alert/management" element={<Alert />} />
+            <Route path="alert/summary" element={<Alert />} />
+
+            {/* Maintenance */}
             <Route path="maintenance" element={<Maintenance />} />
+            <Route path="maintenance/list" element={<Maintenance />} />
+            <Route path="maintenance/create" element={<Maintenance />} />
+
+            {/* Support */}
             <Route path="support" element={<Support />} />
+            <Route path="support/vehicle-profiles" element={<Support />} />
+            <Route path="support/vehicle-group" element={<Support />} />
+            <Route path="support/device-details" element={<Support />} />
+            <Route path="support/support-ticket" element={<Support />} />
+
             <Route path="payment" element={<Payment />} />
             <Route
               path="bkash-payment-status"
               element={<BkashPaymentStatus />}
             />
+
             {/* User Management */}
             <Route path="user-management" element={<UserManagement />} />
+            <Route path="user-management/sub-admin" element={<UserManagement />} />
+            <Route path="user-management/guest-user" element={<UserManagement />} />
+            <Route path="user-management/guest-user-logs" element={<UserManagement />} />
+
             <Route path="ai-assistant" element={<AIAssistant />} />
           </Route>
         </Routes>
