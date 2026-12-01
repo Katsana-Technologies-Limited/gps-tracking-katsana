@@ -30,6 +30,8 @@ import { getVehicleWaveColor } from "../Vehicles/statusConfig";
 import VehicleStatusLegend from "../Vehicles/VehicleStatusLegend";
 import useGoogleMaps from "../../hooks/useGoogleMaps";
 import GoogleMapsKeyNotice from "../common/GoogleMapsKeyNotice";
+import useLiveVehicle from "../../services/liveVehicle";
+import { VehicleTrail } from "../../utilits/vehicleTrail";
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 48 48" className="w-4 h-4 inline-block" xmlns="http://www.w3.org/2000/svg">
@@ -52,39 +54,6 @@ const isValidCoord = (lng, lat) => {
   );
 };
 
-const haversineMeters = (lat1, lon1, lat2, lon2) => {
-  const R = 6371000;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-};
-
-const interpolateBearing = (start, end, t) => {
-  let diff = (end - start) % 360;
-  if (diff > 180) diff -= 360;
-  if (diff < -180) diff += 360;
-  return (start + diff * t + 360) % 360;
-};
-
-const calculateBearing = (lat1, lon1, lat2, lon2) => {
-  const toRad = (d) => (d * Math.PI) / 180;
-  const toDeg = (r) => (r * 180) / Math.PI;
-  const dLon = toRad(lon2 - lon1);
-  const y = Math.sin(dLon) * Math.cos(toRad(lat2));
-  const x =
-    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
-    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
-  const brng = toDeg(Math.atan2(y, x));
-  return (brng + 360) % 360;
-};
-
 export default function VehiclesStatusMap() {
   const { isLoaded, loadError, apiKey, updateApiKey, isKeyMissing } = useGoogleMaps();
 
@@ -94,8 +63,9 @@ export default function VehiclesStatusMap() {
   const trafficLayerRef = useRef(null);
   const overlaysRef = useRef([]);
   const overlaysMapRef = useRef({});
-  const polylinesRef = useRef({});
-  const trailsCoordsRef = useRef({});
+  const trailsRef = useRef({});
+  const startLiveVehicle = useLiveVehicle();
+  const followRef = useRef(true);
   const cardOverlayRef = useRef(null);
   const cardContainerRef = useRef(null);
   if (!cardContainerRef.current && typeof document !== "undefined") {
@@ -131,7 +101,7 @@ export default function VehiclesStatusMap() {
   const [showKeyModal, setShowKeyModal] = useState(false);
 
   // Configurable Trail Settings (thickness, opacity, Katsana color, arrows)
-  const [trailSettings, setTrailSettings] = useState(() => {
+  const [trailSettings] = useState(() => {
     try {
       const saved = localStorage.getItem("katsana_trail_settings");
       if (saved) return JSON.parse(saved);
@@ -144,59 +114,6 @@ export default function VehiclesStatusMap() {
       arrowScale: 2.2,
     };
   });
-  const [showTrailSettingsModal, setShowTrailSettingsModal] = useState(false);
-  const trailSettingsRef = useRef(trailSettings);
-
-  useEffect(() => {
-    trailSettingsRef.current = trailSettings;
-    try {
-      localStorage.setItem("katsana_trail_settings", JSON.stringify(trailSettings));
-    } catch (e) {}
-
-    // Live update all active polylines on the map
-    Object.values(polylinesRef.current).forEach(({ casing, core }) => {
-      const arrowSymbol = {
-        path: window.google?.maps?.SymbolPath?.FORWARD_CLOSED_ARROW || 1,
-        scale: 2.2,
-        strokeColor: "#ffffff",
-        fillColor: trailSettings.color,
-        fillOpacity: 1,
-        strokeWeight: 1,
-      };
-
-      casing?.setOptions({
-        strokeWeight: trailSettings.thickness + 3,
-        strokeOpacity: Math.min(1, trailSettings.opacity + 0.05),
-      });
-
-      core?.setOptions({
-        strokeColor: trailSettings.color,
-        strokeWeight: trailSettings.thickness,
-        strokeOpacity: trailSettings.opacity,
-        icons: trailSettings.showArrows
-          ? [
-              {
-                icon: arrowSymbol,
-                offset: "30px",
-                repeat: "80px",
-              },
-            ]
-          : [],
-      });
-    });
-  }, [trailSettings]);
-
-  const handleClearTrails = () => {
-    Object.keys(trailsCoordsRef.current).forEach((imei) => {
-      trailsCoordsRef.current[imei] = [];
-      const poly = polylinesRef.current[imei];
-      if (poly) {
-        poly.casing?.setPath([]);
-        poly.core?.setPath([]);
-      }
-    });
-  };
-
   const dispatch = useDispatch();
   const lastSelectedImei = useSelector((state) => state.vehicles?.selectedLastImei);
   const { data: customerVehicles = [] } = useCustomerVehicle();
@@ -263,6 +180,9 @@ export default function VehiclesStatusMap() {
       });
 
       trafficLayerRef.current = new window.google.maps.TrafficLayer();
+      map.addListener("dragstart", () => {
+        followRef.current = false;
+      });
       map.addListener("click", () => {
         setSelectedVehicleId(null);
       });
@@ -306,7 +226,10 @@ export default function VehiclesStatusMap() {
       0
     );
 
-    if (!isValidCoord(rawLng, rawLat)) return;
+    const marker = overlaysMapRef.current[selectedVehicleId];
+    const cardLat = marker?.currentLat ?? rawLat;
+    const cardLng = marker?.currentLng ?? rawLng;
+    if (!isValidCoord(cardLng, cardLat)) return;
 
     class VehicleCardOverlay extends window.google.maps.OverlayView {
       constructor(lat, lng, container) {
@@ -356,9 +279,9 @@ export default function VehiclesStatusMap() {
     }
 
     if (cardOverlayRef.current) {
-      cardOverlayRef.current.updatePosition(rawLat, rawLng);
+      cardOverlayRef.current.updatePosition(cardLat, cardLng);
     } else {
-      cardOverlayRef.current = new VehicleCardOverlay(rawLat, rawLng, cardContainerRef.current);
+      cardOverlayRef.current = new VehicleCardOverlay(cardLat, cardLng, cardContainerRef.current);
     }
 
     return () => {
@@ -367,7 +290,7 @@ export default function VehiclesStatusMap() {
         cardOverlayRef.current = null;
       }
     };
-  }, [selectedVehicleId, selectedVehicleFull, isLoaded]);
+  }, [selectedVehicleId, Boolean(selectedVehicleFull), isLoaded]);
 
   const selectedVehicleIdRef = useRef(selectedVehicleId);
   useEffect(() => {
@@ -384,14 +307,8 @@ export default function VehiclesStatusMap() {
       });
       overlaysMapRef.current = {};
 
-      Object.keys(polylinesRef.current).forEach((imei) => {
-        try {
-          polylinesRef.current[imei]?.casing?.setMap(null);
-          polylinesRef.current[imei]?.core?.setMap(null);
-        } catch (e) {}
-      });
-      polylinesRef.current = {};
-      trailsCoordsRef.current = {};
+      Object.values(trailsRef.current).forEach((trail) => trail.remove());
+      trailsRef.current = {};
     };
   }, []);
 
@@ -399,98 +316,6 @@ export default function VehiclesStatusMap() {
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !window.google?.maps?.OverlayView) return;
-
-    const appendTrailCoord = (imei, lat, lng) => {
-      if (!isValidCoord(lng, lat)) return;
-      let trail = trailsCoordsRef.current[imei] || [];
-
-      if (trail.length === 0) {
-        trail.push({ lat, lng });
-        trailsCoordsRef.current[imei] = trail;
-        const poly = polylinesRef.current[imei];
-        if (poly) {
-          poly.casing?.setPath(trail);
-          poly.core?.setPath(trail);
-        }
-        return;
-      }
-
-      const last = trail[trail.length - 1];
-      const dist = haversineMeters(last.lat, last.lng, lat, lng);
-
-      // 1. Avoid duplicate GPS points (< 1.5m delta)
-      if (dist < 1.5) {
-        // Minor micro-delta: smoothly update tip coordinate without duplicate node bloat
-        trail[trail.length - 1] = { lat, lng };
-      } else if (dist > 5000) {
-        // 2. Filter unreasonable GPS jumps (> 5000m)
-        return;
-      } else {
-        // 3. Chronological valid road coordinate
-        trail.push({ lat, lng });
-        // Preserve extensive continuous route history (up to 5,000 points)
-        if (trail.length > 5000) {
-          trail.splice(0, trail.length - 5000);
-        }
-      }
-
-      trailsCoordsRef.current[imei] = trail;
-      const poly = polylinesRef.current[imei];
-      if (poly) {
-        poly.casing?.setPath(trail);
-        poly.core?.setPath(trail);
-      }
-    };
-
-    const initVehicleTrail = (imei, device) => {
-      if (!polylinesRef.current[imei]) {
-        const arrowSymbol = {
-          path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-          scale: 2.2,
-          strokeColor: "#ffffff",
-          fillColor: trailSettingsRef.current.color,
-          fillOpacity: 1,
-          strokeWeight: 1,
-        };
-
-        const casing = new window.google.maps.Polyline({
-          map,
-          strokeColor: "#ffffff", // Pure white outer casing for crisp contrast in both Roadmap and Satellite
-          strokeWeight: trailSettingsRef.current.thickness + 3,
-          strokeOpacity: Math.min(1, trailSettingsRef.current.opacity + 0.05),
-          zIndex: 4,
-        });
-
-        const core = new window.google.maps.Polyline({
-          map,
-          strokeColor: trailSettingsRef.current.color, // Katsana signature vibrant orange
-          strokeWeight: trailSettingsRef.current.thickness,
-          strokeOpacity: trailSettingsRef.current.opacity,
-          zIndex: 5,
-          icons: trailSettingsRef.current.showArrows
-            ? [
-                {
-                  icon: arrowSymbol,
-                  offset: "30px",
-                  repeat: "80px",
-                },
-              ]
-            : [],
-        });
-
-        polylinesRef.current[imei] = { casing, core };
-      }
-
-      // Start fresh trace strictly from loading time forward (do not preload past history)
-      if (!trailsCoordsRef.current[imei]) {
-        const curLat = Number(device.lat ?? device.latitude ?? device.vts_device?.lat ?? 0);
-        const curLng = Number(device.lng ?? device.longitude ?? device.vts_device?.lng ?? 0);
-        const initTrail = isValidCoord(curLng, curLat) ? [{ lat: curLat, lng: curLng }] : [];
-        trailsCoordsRef.current[imei] = initTrail;
-        polylinesRef.current[imei]?.casing?.setPath([]);
-        polylinesRef.current[imei]?.core?.setPath([]);
-      }
-    };
 
     class VehicleMarkerOverlay extends window.google.maps.OverlayView {
       constructor(device, onClick) {
@@ -504,11 +329,10 @@ export default function VehiclesStatusMap() {
         this.currentHeading = Number(device.course ?? device.bearing ?? device.heading ?? 0);
         // Base asset graphic is drawn angled at -45 deg (NW); offset by +45 deg to align straight forward along travel heading
         this.continuousHeading = this.currentHeading + 45;
-        const packetTime = new Date(
-          device.gpsTime || device.time || device.timestamp || device.device_time || 0
-        ).getTime();
-        this.lastTimestamp = Number.isFinite(packetTime) && packetTime > 0 ? packetTime : 0;
-        this.animRaf = null;
+        this.trail = new VehicleTrail(map, trailSettings);
+        trailsRef.current[this.imei] = this.trail;
+        this.live = startLiveVehicle(this.imei, (frame) => this.onFrame(frame));
+        this.live.push(device);
         this.setMap(map);
       }
 
@@ -606,280 +430,47 @@ export default function VehiclesStatusMap() {
       }
 
       updateDevice(newDevice) {
-        // 1. Receive new GPS coordinates & validate
-        const targetLat = Number(newDevice.lat ?? newDevice.latitude ?? newDevice.vts_device?.lat ?? 0);
-        const targetLng = Number(newDevice.lng ?? newDevice.longitude ?? newDevice.vts_device?.lng ?? 0);
-        if (!isValidCoord(targetLng, targetLat)) {
-          // Keep last valid known location firmly without jumps or errors
-          return;
-        }
-
-        // 2. Handle delayed GPS packets / timestamp freshness check & interval calculation
-        const newPacketTime = new Date(
-          newDevice.gpsTime || newDevice.time || newDevice.timestamp || newDevice.device_time || 0
-        ).getTime();
-        let updateIntervalMs = 0;
-        if (Number.isFinite(newPacketTime) && newPacketTime > 0) {
-          if (this.lastTimestamp > 0) {
-            if (newPacketTime < this.lastTimestamp) {
-              // Reject stale/delayed out-of-order GPS packet to prevent backward leaps
-              return;
-            }
-            updateIntervalMs = newPacketTime - this.lastTimestamp;
-          }
-          this.lastTimestamp = newPacketTime;
-        }
-
         this.device = newDevice;
         this.updateDOMContent();
-
-        // 3. Do not animate a vehicle when it is offline or has no valid new position
-        const isOffline =
-          newDevice.online === 'offline' ||
-          newDevice.status === 'offline' ||
-          String(newDevice.is_online).toLowerCase() === 'false';
-
-        if (isOffline) {
-          if (this.animRaf) {
-            cancelAnimationFrame(this.animRaf);
-            this.animRaf = null;
-          }
-          this.currentLat = targetLat;
-          this.currentLng = targetLng;
-          this.draw();
-          return;
-        }
-
-        // 4. Compare with previous GPS position: calculate distance and bearing
-        const startLat = this.currentLat;
-        const startLng = this.currentLng;
-        const startHeading = this.currentHeading;
-        const distM = haversineMeters(startLat, startLng, targetLat, targetLng);
-
-        // 5. Determine whether vehicle is actually moving / Never make a stationary vehicle appear to be moving
-        const speed = Number(newDevice.speed ?? newDevice.spd ?? 0);
-        const engineOff = newDevice.ignition === false || newDevice.acc === 0 || newDevice.acc === "0" || newDevice.engine === false;
-        const isStationary = speed <= 1.5 || engineOff;
-
-        // If vehicle is stationary or engine is off, anchor firmly against GPS fluctuations (< 15m)
-        if (isStationary) {
-          if (distM < 15.0) {
-            // Stationary: do not animate marker, keep anchored, do not match road
-            if (newDevice.course !== undefined && newDevice.course !== null && Number(newDevice.course) > 0 && speed > 1.5) {
-              this.currentHeading = Number(newDevice.course);
-              this.updateHeading(this.currentHeading);
-            }
-            return;
-          }
-        }
-
-        // Dynamic deadband threshold for moving vehicles to eliminate jitter
-        const deadbandThreshold = 1.0;
-        if (distM < deadbandThreshold) {
-          return;
-        }
-
-        // 6. Handle delayed GPS packets / abnormal coordinate leaps (>10 km jump)
-        if (distM > 10000) {
-          if (this.animRaf) {
-            cancelAnimationFrame(this.animRaf);
-            this.animRaf = null;
-          }
-          this.currentLat = targetLat;
-          this.currentLng = targetLng;
-          this.draw();
-          appendTrailCoord(this.imei, targetLat, targetLng);
-          return;
-        }
-
-        // 7. Avoid sudden backward movement caused by GPS multipath noise
-        const directAzimuth = calculateBearing(startLat, startLng, targetLat, targetLng);
-        let targetHeading = Number(newDevice.course ?? newDevice.bearing ?? newDevice.heading ?? 0);
-        if (!targetHeading || targetHeading === 0) {
-          targetHeading = directAzimuth;
-        }
-
-        // If vehicle is traveling forward at speed >= 5 km/h, check if coordinate jumped backwards (>135° opposite to heading for short distance < 25m)
-        if (speed >= 5 && distM < 25) {
-          let bearingDiff = Math.abs((directAzimuth - startHeading + 540) % 360 - 180);
-          if (bearingDiff > 135) {
-            // Unrealistic backward twitch from GPS signal bounce while moving forward: drop jitter packet
-            return;
-          }
-        }
-
-        // 8. Match GPS position to the road network where possible and animate smoothly
-        fetch("/api/vts/maps/match", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            imei: this.imei,
-            origin: {
-              lat: startLat,
-              lng: startLng,
-              heading: startHeading,
-              speed: Number(this.device.speed ?? this.device.spd ?? 0),
-            },
-            destination: {
-              lat: targetLat,
-              lng: targetLng,
-              heading: targetHeading,
-              speed,
-            },
-          }),
-        })
-          .then((r) => r.json())
-          .then((matchRes) => {
-            const roadWaypoints =
-              matchRes && Array.isArray(matchRes.path) && matchRes.path.length >= 2
-                ? matchRes.path
-                : [
-                    { lat: startLat, lng: startLng },
-                    { lat: targetLat, lng: targetLng },
-                  ];
-            this.startRoadGliding(roadWaypoints, targetHeading, speed, updateIntervalMs);
-          })
-          .catch(() => {
-            // Linear fallback if offline or request fails
-            this.startRoadGliding(
-              [
-                { lat: startLat, lng: startLng },
-                { lat: targetLat, lng: targetLng },
-              ],
-              targetHeading,
-              speed,
-              updateIntervalMs
-            );
-          });
+        this.live.push(newDevice);
       }
 
-      startRoadGliding(waypoints, targetHeading, speed = 0, intervalMs = 0) {
-        if (!waypoints || waypoints.length < 2) return;
+      onFrame({ lat, lng, heading, onRoad }) {
+        this.currentLat = lat;
+        this.currentLng = lng;
+        this.currentHeading = heading;
+        this.draw();
+        this.updateHeading(heading);
+        if (onRoad) this.trail.add({ lat, lng });
+        else this.trail.breakLine();
 
-        if (this.animRaf) {
-          cancelAnimationFrame(this.animRaf);
-          this.animRaf = null;
-        }
+        if (selectedVehicleIdRef.current !== this.imei) return;
+        cardOverlayRef.current?.updatePosition(lat, lng);
+        this.keepInView();
+      }
 
-        // Calculate cumulative segment distances along road waypoints
-        const segDistances = [0];
-        let totalRoadDistance = 0;
-        for (let i = 0; i < waypoints.length - 1; i++) {
-          const d = haversineMeters(
-            waypoints[i].lat,
-            waypoints[i].lng,
-            waypoints[i + 1].lat,
-            waypoints[i + 1].lng
+      // Pan only when the selected vehicle nears the edge, until the user drags.
+      keepInView() {
+        const point =
+          followRef.current &&
+          this.getProjection()?.fromLatLngToContainerPixel(
+            new window.google.maps.LatLng(this.currentLat, this.currentLng),
           );
-          totalRoadDistance += d;
-          segDistances.push(totalRoadDistance);
-        }
-
-        if (totalRoadDistance < 0.5) {
-          const endPoint = waypoints[waypoints.length - 1];
-          this.currentLat = endPoint.lat;
-          this.currentLng = endPoint.lng;
-          this.draw();
-          return;
-        }
-
-        const startHeading = this.currentHeading;
-        const startTime = performance.now();
-
-        // Keep animation synchronized with incoming GPS data & speed:
-        // 1. If periodic GPS interval is detected (1s to 20s), synchronize duration to 95% of interval
-        // 2. Otherwise use speed: duration = (distance / speedMps)
-        // 3. Clamped comfortably (2500ms to 8000ms) to ensure slow, smooth travel
-        let duration = 3500;
-        if (intervalMs >= 1000 && intervalMs <= 20000) {
-          duration = Math.min(10000, Math.max(1200, intervalMs * 0.95));
-        } else if (speed >= 3) {
-          const speedMps = speed * 0.2778; // km/h to m/s
-          duration = Math.min(8000, Math.max(2500, (totalRoadDistance / speedMps) * 1000));
-        } else {
-          duration = Math.min(7000, Math.max(3000, totalRoadDistance * 80));
-        }
-
-        const animate = (currentTime) => {
-          const elapsed = currentTime - startTime;
-          const rawT = Math.min(1, elapsed / duration);
-          // Ease-in-out cubic curve (soft start, steady road cruise, gentle arrival)
-          const t =
-            rawT < 0.5
-              ? 4 * rawT * rawT * rawT
-              : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
-
-          // Distance traveled along the road network so far
-          const currentDist = t * totalRoadDistance;
-
-          // Find the active road segment for this distance
-          let segIdx = 0;
-          for (let i = 0; i < waypoints.length - 1; i++) {
-            if (currentDist >= segDistances[i] && currentDist <= segDistances[i + 1]) {
-              segIdx = i;
-              break;
-            }
-            if (i === waypoints.length - 2) {
-              segIdx = i;
-            }
-          }
-
-          const segStartDist = segDistances[segIdx];
-          const segEndDist = segDistances[segIdx + 1];
-          const segLength = segEndDist - segStartDist;
-
-          let segFraction = 0;
-          if (segLength > 0.001) {
-            segFraction = Math.min(1, Math.max(0, (currentDist - segStartDist) / segLength));
-          }
-
-          const pA = waypoints[segIdx];
-          const pB = waypoints[segIdx + 1];
-
-          // Interpolate coordinate along the road curve
-          this.currentLat = pA.lat + (pB.lat - pA.lat) * segFraction;
-          this.currentLng = pA.lng + (pB.lng - pA.lng) * segFraction;
-
-          // Road segment bearing: vehicle icon points in the actual direction of travel
-          const segmentBearing = calculateBearing(pA.lat, pA.lng, pB.lat, pB.lng);
-          this.currentHeading = interpolateBearing(this.currentHeading, segmentBearing, 0.25);
-
-          this.draw();
-          this.updateHeading(this.currentHeading);
-
-          // Extend breadcrumb trail along the actual road path
-          appendTrailCoord(this.imei, this.currentLat, this.currentLng);
-
-          // Pinned popup card follows vehicle marker along the road
-          if (selectedVehicleIdRef.current === this.imei) {
-            cardOverlayRef.current?.updatePosition(this.currentLat, this.currentLng);
-          }
-
-          if (rawT < 1) {
-            this.animRaf = requestAnimationFrame(animate);
-          } else {
-            const finalPoint = waypoints[waypoints.length - 1];
-            this.currentLat = finalPoint.lat;
-            this.currentLng = finalPoint.lng;
-            this.currentHeading = targetHeading || segmentBearing;
-            this.draw();
-            this.updateHeading(this.currentHeading);
-            appendTrailCoord(this.imei, finalPoint.lat, finalPoint.lng);
-            if (selectedVehicleIdRef.current === this.imei) {
-              cardOverlayRef.current?.updatePosition(finalPoint.lat, finalPoint.lng);
-            }
-            this.animRaf = null;
-          }
-        };
-
-        this.animRaf = requestAnimationFrame(animate);
+        if (!point) return;
+        const { clientWidth: w, clientHeight: h } = map.getDiv();
+        const inside =
+          point.x > w * 0.15 &&
+          point.x < w * 0.85 &&
+          point.y > h * 0.15 &&
+          point.y < h * 0.85;
+        const now = performance.now();
+        if (inside || now - (this.lastPan ?? 0) < 1500) return;
+        this.lastPan = now;
+        map.panTo({ lat: this.currentLat, lng: this.currentLng });
       }
 
       onRemove() {
-        if (this.animRaf) {
-          cancelAnimationFrame(this.animRaf);
-          this.animRaf = null;
-        }
+        this.live.stop();
         if (this.div && this.div.parentNode) {
           this.div.parentNode.removeChild(this.div);
           this.div = null;
@@ -893,17 +484,15 @@ export default function VehiclesStatusMap() {
       if (!imei) return;
       activeImeis.add(imei);
 
-      initVehicleTrail(imei, d);
-
       let overlay = overlaysMapRef.current[imei];
       if (!overlay) {
         overlay = new VehicleMarkerOverlay(d, (device) => {
           const devImei = String(device.device_data?.imei ?? device.imei);
           setSelectedVehicleId(devImei);
           dispatch(setSelectedLastImei(devImei));
-          const pLat = Number(device.lat ?? device.latitude ?? device.vts_device?.lat ?? 23.8103);
-          const pLng = Number(device.lng ?? device.longitude ?? device.vts_device?.lng ?? 90.4125);
-          map.panTo({ lat: pLat, lng: pLng });
+          followRef.current = true;
+          const marker = overlaysMapRef.current[devImei];
+          map.panTo({ lat: marker.currentLat, lng: marker.currentLng });
           if (map.getZoom() < 14) map.setZoom(15);
           setTimeout(() => {
             if (mapInstanceRef.current) {
@@ -922,19 +511,18 @@ export default function VehiclesStatusMap() {
       if (!activeImeis.has(imei)) {
         overlaysMapRef.current[imei]?.setMap(null);
         delete overlaysMapRef.current[imei];
-        if (polylinesRef.current[imei]) {
-          polylinesRef.current[imei].casing?.setMap(null);
-          polylinesRef.current[imei].core?.setMap(null);
-          delete polylinesRef.current[imei];
-        }
-        delete trailsCoordsRef.current[imei];
+        trailsRef.current[imei]?.remove();
+        delete trailsRef.current[imei];
       }
     });
   }, [mapDevices, vehicleImageMap, isLoaded]);
 
   // 4. Focus on Last Selected IMEI
+  const focusedImeiRef = useRef(null);
   useEffect(() => {
     if (!lastSelectedImei || !mapInstanceRef.current) return;
+    // Selection changes only: re-centring on every GPS update makes the map jump.
+    if (focusedImeiRef.current === lastSelectedImei) return;
     const device = baseDevices.find(
       (d) => (d.device_data?.imei ?? d.imei) === lastSelectedImei,
     );
@@ -943,6 +531,8 @@ export default function VehiclesStatusMap() {
     const lat = Number(device.lat ?? device.latitude ?? device.vts_device?.lat);
     const lng = Number(device.lng ?? device.longitude ?? device.vts_device?.lng);
     if (isValidCoord(lng, lat)) {
+      focusedImeiRef.current = lastSelectedImei;
+      followRef.current = true;
       setSelectedVehicleId(lastSelectedImei);
       mapInstanceRef.current.panTo({ lat, lng });
       if (mapInstanceRef.current.getZoom() < 14) {
@@ -968,7 +558,9 @@ export default function VehiclesStatusMap() {
       const lat = Number(d.lat ?? d.latitude ?? d.vts_device?.lat);
       const lng = Number(d.lng ?? d.longitude ?? d.vts_device?.lng);
       if (isValidCoord(lng, lat)) {
-        bounds.extend({ lat, lng });
+        // Padding keeps a single vehicle at about zoom 16, not maximum zoom.
+        bounds.extend({ lat: lat - 0.004, lng: lng - 0.004 });
+        bounds.extend({ lat: lat + 0.004, lng: lng + 0.004 });
         hasCoords = true;
       }
     });
