@@ -9,7 +9,7 @@ const useVtsAllDevices = () => {
     error: errorDevices,
     refetch: refetchDevices,
   } = useDataQuery(
-    ["vts-all-devices"],
+    ["vts-subscriptions"],
     "/api/vts/customer/subscriptions",
     true,
     {

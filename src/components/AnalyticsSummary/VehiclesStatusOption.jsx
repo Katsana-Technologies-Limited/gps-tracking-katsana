@@ -37,13 +37,14 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
         ? allDevices.find((d) => (d.device_data?.imei || d.imei) === v.imei)
         : null;
 
+      const rawOnline = String(
+        live?.online ?? v.vts_device?.online ?? v.online ?? ""
+      ).toLowerCase();
+
       let status = "Unknown";
       if (v.suspended) status = "Suspended";
-      else if (live)
-        status =
-          live.online === "online" || live.online === "ack"
-            ? "Online"
-            : "Offline";
+      else if (rawOnline === "online" || rawOnline === "ack") status = "Online";
+      else if (rawOnline) status = "Offline";
 
       const rawCategory = String(v.category || v.categorary || v.vehicle_type || '').toLowerCase();
       const carIcon = "/car-icon.svg";

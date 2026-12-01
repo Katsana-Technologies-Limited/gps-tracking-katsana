@@ -3,7 +3,7 @@ import useDataQuery from "./useDataQuery";
 
 const useCustomerVehicle = () => {
   const query = useDataQuery(
-    ["customer-vehicles"],
+    ["vts-subscriptions"],
     "/api/vts/customer/subscriptions",
     true,
     {

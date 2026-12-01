@@ -41,7 +41,7 @@ export default function VehiclesDashboard() {
     isLoading,
     refetch: refetchCustomerVehicles,
   } = useCustomerVehicle();
-  const { filteredDevices = [], refetch: refetchDevices } = useVtsAllDevices();
+  const { allDevices = [], filteredDevices = [], refetch: refetchDevices } = useVtsAllDevices();
   const selectedImeis = useSelectedImeis();
   const [activeTab] = useState("All");
   const [page, setPage] = useState(1);
@@ -50,30 +50,36 @@ export default function VehiclesDashboard() {
   const enrichedDevices = useMemo(() => {
     if (!Array.isArray(customerVehicles)) return [];
 
-    return customerVehicles.map((vehicle) => {
-      const liveDevice = Array.isArray(filteredDevices)
-        ? filteredDevices.find((d) => {
-            const deviceImei =
-              d.device_data?.imei ||
-              d.imei ||
-              d.imei_number ||
-              d.device_data?.imei_number;
+    const lookupPool =
+      Array.isArray(allDevices) && allDevices.length > 0
+        ? allDevices
+        : filteredDevices;
 
-            return (
-              deviceImei && deviceImei.toString() === vehicle.imei.toString()
-            );
-          })
-        : null;
+    return customerVehicles.map((vehicle) => {
+      const liveDevice =
+        (Array.isArray(lookupPool)
+          ? lookupPool.find((d) => {
+              const deviceImei =
+                d.device_data?.imei ||
+                d.imei ||
+                d.imei_number ||
+                d.device_data?.imei_number;
+
+              return (
+                deviceImei && deviceImei.toString() === vehicle.imei.toString()
+              );
+            })
+          : null) || vehicle.vts_device || vehicle;
+
+      const rawOnline = String(
+        liveDevice?.online ?? vehicle?.vts_device?.online ?? vehicle?.online ?? ""
+      ).toLowerCase();
 
       let deviceStatus = "Unknown";
       if (vehicle.suspended) {
         deviceStatus = "Suspended";
-      } else if (liveDevice) {
-        if (liveDevice.online === "online" || liveDevice.online === "ack") {
-          deviceStatus = "Online";
-        } else {
-          deviceStatus = "Offline";
-        }
+      } else if (rawOnline === "online" || rawOnline === "ack") {
+        deviceStatus = "Online";
       } else {
         deviceStatus = "Offline";
       }
@@ -199,7 +205,7 @@ export default function VehiclesDashboard() {
           : false,
       };
     });
-  }, [customerVehicles, filteredDevices]);
+  }, [customerVehicles, allDevices, filteredDevices]);
 
   const handleReload = async () => {
     setIsReloading(true);

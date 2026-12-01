@@ -32,7 +32,9 @@ const CounterVehicles = () => {
         })
       : null;
 
-    const status = matching ? matching.online : null;
+    const status = String(
+      matching?.online ?? v.vts_device?.online ?? v.online ?? ""
+    ).toLowerCase();
     if (status === "online" || status === "ack") onlineCount++;
     else offlineCount++;
   });
