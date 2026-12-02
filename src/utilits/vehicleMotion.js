@@ -224,8 +224,12 @@ export class VehicleMotion {
     seg.ready = false;
     this.queue = this.queue.then(async () => {
       const snapped = this.snapped;
+      const segBearing = bearing(from, to);
+      const sharpTurn =
+        this.snappedHeading != null &&
+        Math.abs(((segBearing - this.snappedHeading + 540) % 360) - 180) > 85;
       const origin =
-        snapped && distanceM(snapped, from) <= this.o.snapMaxOffsetM
+        !sharpTurn && snapped && distanceM(snapped, from) <= this.o.snapMaxOffsetM
           ? { ...from, lat: snapped.lat, lng: snapped.lng }
           : from;
       const timeout = new Promise((r) =>
@@ -240,8 +244,10 @@ export class VehicleMotion {
       if (acceptSnappedPath(path, origin, to, this.o)) {
         seg.path = path;
         this.snapped = path[path.length - 1];
+        this.snappedHeading = bearing(path[0], path[path.length - 1]);
       } else {
         this.snapped = null;
+        this.snappedHeading = null;
       }
       seg.onRoad = !seg.jump;
       seg.ready = true;
