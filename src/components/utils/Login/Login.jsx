@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Link, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useVtsAuth } from "../../../services/authService";
 import FooterLogin from "./FooterLogin";
 
 const Login = () => {
   const { login, checkVtsAuth } = useVtsAuth();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -19,13 +21,22 @@ const Login = () => {
   });
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       const isAuthenticated = await checkVtsAuth();
-      if (isAuthenticated) {
-        navigate("/dashboard");
+      if (!cancelled && isAuthenticated) {
+        queryClient.setQueryData(["verifyAuthVts"], { status: "authenticated" });
+        const searchParams = new URLSearchParams(window.location.search);
+        const redirectUrl = searchParams.get("redirect") || "/dashboard";
+        navigate(redirectUrl, { replace: true });
       }
     })();
-  }, [checkVtsAuth, navigate]);
+    return () => {
+      cancelled = true;
+    };
+    // Run once on Login mount only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onSubmit = async (data) => {
     setLoading(true);
@@ -45,10 +56,15 @@ const Login = () => {
         } catch (error) {
           console.log(error);
         }
+        // Prime verifyAuthVts cache immediately so ProtectedRoute never sees a stale pre-login 401
+        queryClient.setQueryData(["verifyAuthVts"], {
+          status: "authenticated",
+          user: res.vtsInfo || vtsAuth,
+        });
         toast.success("Login successful!");
         const searchParams = new URLSearchParams(window.location.search);
         const redirectUrl = searchParams.get("redirect") || "/dashboard";
-        navigate(redirectUrl);
+        navigate(redirectUrl, { replace: true });
       } else {
         toast.error(res?.error || "Auth error");
       }
@@ -57,10 +73,11 @@ const Login = () => {
       try {
         const isAuthed = await checkVtsAuth();
         if (isAuthed) {
+          queryClient.setQueryData(["verifyAuthVts"], { status: "authenticated" });
           toast.success("Login successful!");
           const searchParams = new URLSearchParams(window.location.search);
           const redirectUrl = searchParams.get("redirect") || "/dashboard";
-          navigate(redirectUrl);
+          navigate(redirectUrl, { replace: true });
           return;
         }
       } catch (authErr) {

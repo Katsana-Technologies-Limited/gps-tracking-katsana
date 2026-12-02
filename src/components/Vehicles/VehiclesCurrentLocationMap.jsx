@@ -269,7 +269,9 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
         panes?.floatPane?.appendChild(this.container);
 
         if (typeof ResizeObserver !== "undefined") {
-          this.resizeObserver = new ResizeObserver(() => this.draw());
+          this.resizeObserver = new ResizeObserver(() => {
+            requestAnimationFrame(() => this.draw());
+          });
           this.resizeObserver.observe(this.container);
         }
         requestAnimationFrame(() => this.draw());

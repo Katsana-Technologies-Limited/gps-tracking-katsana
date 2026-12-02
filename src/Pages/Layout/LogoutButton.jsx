@@ -1,9 +1,11 @@
 import { LogOut } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAxios } from "../../hooks/useAxios";
 
 export default function LogoutButton({ collapsed = false }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const axiosUrl = useAxios();
 
   const handleLogout = async () => {
@@ -12,8 +14,9 @@ export default function LogoutButton({ collapsed = false }) {
     } catch (e) {
       console.log(e);
     }
+    queryClient.clear();
     localStorage.clear();
-    navigate("/");
+    navigate("/", { replace: true });
   };
 
   return (

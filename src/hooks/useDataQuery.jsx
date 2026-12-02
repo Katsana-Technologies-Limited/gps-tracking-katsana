@@ -16,8 +16,8 @@ const useDataQuery = (key, url, enabled = true, options = {}) => {
     ...options,
   };
 
-  const { data, isLoading, error, refetch } = useQuery(queryOptions);
-  return { isLoading, data, error, refetch };
+  const { data, isLoading, isFetching, error, refetch } = useQuery(queryOptions);
+  return { isLoading, isFetching, data, error, refetch };
 };
 
 export default useDataQuery;
