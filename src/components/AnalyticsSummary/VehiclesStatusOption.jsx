@@ -23,14 +23,15 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
   const reduxSelectedImeis = useSelector(
     (state) => state.vehicles.selectedImeis,
   );
+  const selected = useMemo(
+    () => (Array.isArray(reduxSelectedImeis) ? reduxSelectedImeis : []),
+    [reduxSelectedImeis],
+  );
   const selectedLastImei = useSelector(
     (state) => state.vehicles.selectedLastImei,
   );
   const [activeTab, setActiveTab] = useState("All");
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState(() =>
-    Array.isArray(reduxSelectedImeis) ? reduxSelectedImeis : [],
-  );
   const isInitialMount = useRef(true);
 
   const { data: customerVehicles = [], isLoading } = useCustomerVehicle();
@@ -116,12 +117,8 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
   useEffect(() => {
     if (VEHICLES.length > 0 && isInitialMount.current) {
       isInitialMount.current = false;
-      if (Array.isArray(reduxSelectedImeis) && reduxSelectedImeis.length > 0) {
-        setSelected(reduxSelectedImeis);
-        return;
-      }
+      if (selected.length > 0) return;
       const allImeis = VEHICLES.map((v) => v.imei).filter(Boolean);
-      setSelected(allImeis);
       dispatch(setSelectedImeis(allImeis));
     }
   }, [VEHICLES.length, dispatch]);
@@ -146,31 +143,24 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
 
   const toggleVehicle = (imei) => {
     if (!imei) return;
-    setSelected((prev) => {
-      const next = prev.includes(imei)
-        ? prev.filter((item) => item !== imei)
-        : [...prev, imei];
-      dispatch(setSelectedImeis(next));
-      if (next.includes(imei)) {
-        dispatch(setSelectedLastImei(imei));
-      } else if (selectedLastImei === imei) {
-        dispatch(setSelectedLastImei(next[next.length - 1] || null));
-      }
-      return next;
-    });
+    const isCurrentlySelected = selected.includes(imei);
+    const next = isCurrentlySelected
+      ? selected.filter((item) => item !== imei)
+      : [...selected, imei];
+    dispatch(setSelectedImeis(next));
+    if (!isCurrentlySelected) {
+      dispatch(setSelectedLastImei(imei));
+    } else if (selectedLastImei === imei) {
+      dispatch(setSelectedLastImei(next[next.length - 1] || null));
+    }
   };
 
   const handleVehicleClick = (v) => {
     if (!v?.imei) return;
     // Ensure vehicle is selected so it is displayed on the map
-    setSelected((prev) => {
-      if (!prev.includes(v.imei)) {
-        const next = [...prev, v.imei];
-        dispatch(setSelectedImeis(next));
-        return next;
-      }
-      return prev;
-    });
+    if (!selected.includes(v.imei)) {
+      dispatch(setSelectedImeis([...selected, v.imei]));
+    }
 
     // Clear then dispatch to guarantee change detection triggers flyTo and card popup
     dispatch(setSelectedLastImei(null));
@@ -184,13 +174,11 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
       // Uncheck all currently visible / filtered vehicles
       const filteredSet = new Set(allFilteredImeis);
       const next = selected.filter((im) => !filteredSet.has(im));
-      setSelected(next);
       dispatch(setSelectedImeis(next));
       dispatch(setSelectedLastImei(null));
     } else {
       // Check all currently visible / filtered vehicles
       const next = Array.from(new Set([...selected, ...allFilteredImeis]));
-      setSelected(next);
       dispatch(setSelectedImeis(next));
       if (allFilteredImeis.length > 0) {
         dispatch(setSelectedLastImei(allFilteredImeis[0]));
@@ -270,15 +258,18 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
                 } ${isSelected ? "border-orange-400 ring-1 ring-orange-400/30 shadow-xs" : "border-gray-200 hover:border-gray-300"}`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      toggleVehicle(v.imei);
-                    }}
-                    className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400 cursor-pointer accent-orange-500 shrink-0"
-                  />
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="p-1.5 -m-1.5 flex items-center justify-center shrink-0"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleVehicle(v.imei)}
+                      className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400 cursor-pointer accent-orange-500"
+                    />
+                  </div>
                   <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center p-1 shrink-0">
                     <img
                       src={v?.vehicle_type_image || "/icons/vehicle/top-car.svg"}
