@@ -141,7 +141,7 @@ const TraveledDistance = () => {
 
       {isLoading && !responseData ? (
         <div className="h-48 flex justify-center items-center">
-          <LoadingSpinner />
+          <LoadingSpinner fullScreen={false} />
         </div>
       ) : isDeselected ? (
         <div className="h-48 flex flex-col justify-center items-center text-center p-4">

@@ -27,6 +27,7 @@ import {
   Route as RouteIcon,
   Sliders,
   Palette,
+  Loader2,
 } from "lucide-react";
 import VehicleStatusLegend from "./VehicleStatusLegend";
 import useGoogleMaps from "../../hooks/useGoogleMaps";
@@ -744,6 +745,24 @@ export default function VehiclesCurrentLocationMap({ showTraffic }) {
     >
       {/* Google Map Container Element */}
       <div ref={containerRef} className="w-full h-full" />
+      {!isLoaded && !isKeyMissing && (
+        <div
+          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-100/70"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-3 text-sm text-slate-600 shadow">
+            {loadError ? (
+              "Map failed to load."
+            ) : (
+              <>
+                <Loader2 size={18} className="animate-spin text-[#4880ba]" />
+                Loading map...
+              </>
+            )}
+          </span>
+        </div>
+      )}
 
 
 

@@ -5,8 +5,7 @@ import {
   setSelectedImeis,
   setSelectedLastImei,
 } from "../../slices/vehiclesSlice";
-import { Check, Search } from "lucide-react";
-import LoadingSpinner from "../utils/LoadingSpinner";
+import { Check, Loader2, Search } from "lucide-react";
 import useCustomerVehicle from "../../hooks/useCustomerVehicle";
 import useVtsAllDevices from "../../hooks/useVtsAllDevices";
 import { getVehicleCategoryIcon } from "../../utilits/vehicleIcons";
@@ -190,8 +189,6 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
     }
   };
 
-  if (isLoading) return <LoadingSpinner />;
-
   return (
     <div className="h-full flex flex-col gap-3 p-3">
       <div className="flex gap-2">
@@ -240,7 +237,12 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
       </div>
       <div className="text-xs text-gray-500">Group</div>
       <div className="flex flex-col gap-2 max-h-125 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent">
-        {filteredVehicles.length === 0 ? (
+        {isLoading && customerVehicles.length === 0 ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-xs text-gray-500">
+            <Loader2 size={16} className="animate-spin text-orange-500" />
+            Loading vehicles...
+          </div>
+        ) : filteredVehicles.length === 0 ? (
           <div className="text-center py-8 text-xs text-gray-400">No vehicles available</div>
         ) : (
           filteredVehicles.map((v) => {

@@ -46,7 +46,7 @@ const CounterVehicles = () => {
   ];
 
   const totalVehicles = Array.isArray(data) ? data.length : 0;
-  if (isLoading) return <LoadingSpinner />;
+  if (isLoading) return <LoadingSpinner fullScreen={false} />;
 
   const CustomTooltip = ({ active, payload }) => (
     <AnimatePresence>
