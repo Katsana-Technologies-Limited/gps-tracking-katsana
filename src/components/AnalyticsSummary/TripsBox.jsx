@@ -145,11 +145,7 @@ export default function TripsBox() {
       </div>
 
       {/* Footer Info */}
-      <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400 mt-2">
-        <span className="flex items-center gap-1">
-          <Clock size={12} />
-          Updates silently every 60s
-        </span>
+      <div className="pt-2 border-t border-gray-100 flex items-center justify-end text-[11px] text-gray-400 mt-2">
         <Link
           to="/dashboard/drive-mark/daily-analytics"
           className="text-orange-600 hover:text-orange-700 font-medium hover:underline"
