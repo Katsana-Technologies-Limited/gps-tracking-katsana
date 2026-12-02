@@ -17,10 +17,11 @@ const DEFAULTS = {
   parkedRadiusM: 15,
   parkedSpeedKmh: 2,
   matchTimeoutMs: 1500,
-  snapMaxOffsetM: 20, // reject a snapped path further than this from GPS
+  snapMaxOffsetM: 30, // reject a snapped path further than this from GPS
   snapMinRatio: 0.75, // snapped length / straight length
   snapMaxRatio: 1.6,
   snapSlackM: 12, // short hops: small absolute difference is fine
+  matchMinM: 2, // match even short hops, so the marker stays on the road
   unmatchedTrailM: 12, // longer unmatched stretches are not drawn
 };
 
@@ -200,24 +201,45 @@ export class VehicleMotion {
     this.segments.push(seg);
     if (this.segments.length > 120) this.segments.shift();
 
-    if (!this.matchPath || parked || seg.jump || meters < 8) return;
+    if (!this.matchPath || seg.jump) return;
+    if (parked || meters < this.o.matchMinM) {
+      // Stopped or creeping: stay on the last road point, not the raw fix.
+      seg.ready = false;
+      this.queue = this.queue.then(() => {
+        if (this.snapped) {
+          seg.path = [{ ...this.snapped }, { ...this.snapped }];
+          seg.onRoad = true;
+        }
+        seg.ready = true;
+      });
+      return;
+    }
     // Matching is strictly ordered and time-limited: a slow or stale reply
-    // can never overwrite a newer one.
+    // can never overwrite a newer one. Each request starts from the previous
+    // snapped point, so consecutive paths join on the road instead of
+    // zigzagging between the raw fix and the road.
     seg.ready = false;
-    const timeout = new Promise((r) =>
-      setTimeout(() => r(null), this.o.matchTimeoutMs),
-    );
-    const request = Promise.race([
-      Promise.resolve()
-        .then(() => this.matchPath(from, to))
-        .catch(() => null),
-      timeout,
-    ]);
     this.queue = this.queue.then(async () => {
-      const path = await request;
-      if (acceptSnappedPath(path, from, to, this.o)) {
+      const snapped = this.snapped;
+      const origin =
+        snapped && distanceM(snapped, from) <= this.o.snapMaxOffsetM
+          ? { ...from, lat: snapped.lat, lng: snapped.lng }
+          : from;
+      const timeout = new Promise((r) =>
+        setTimeout(() => r(null), this.o.matchTimeoutMs),
+      );
+      const path = await Promise.race([
+        Promise.resolve()
+          .then(() => this.matchPath(origin, to))
+          .catch(() => null),
+        timeout,
+      ]);
+      if (acceptSnappedPath(path, origin, to, this.o)) {
         seg.path = path;
         seg.onRoad = gap <= this.o.maxGapMs;
+        this.snapped = path[path.length - 1];
+      } else {
+        this.snapped = null;
       }
       seg.ready = true;
     });
@@ -288,7 +310,7 @@ export class VehicleMotion {
       );
     seg.joined = true;
     // Getting back onto the road is movement, but not a road: not drawn.
-    seg.stub = seg.lengths[1] > 4 ? seg.lengths[1] : 0;
+    seg.stub = seg.lengths[1] > 10 ? seg.lengths[1] : 0;
     this.onRoad = seg.onRoad;
   }
 
