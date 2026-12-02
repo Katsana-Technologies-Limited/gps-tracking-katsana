@@ -294,7 +294,7 @@ const DrivingHazard = () => {
               <div style="color: #334155; margin-bottom: 4px;">${hz.description}</div>
               <div style="font-size: 11px; color: #64748b;">
                 <div>Speed: <b>${hz.speed} km/h</b> (Limit: ${hz.speedLimit})</div>
-                <div>Time: <b>${hz.formattedTime || new Date(hz.time).toLocaleTimeString()}</b></div>
+                <div>Time: <b>${hz.formattedTime || new Date(hz.time).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true })}</b></div>
               </div>
             </div>
           `);
@@ -329,7 +329,7 @@ const DrivingHazard = () => {
           <div style="color: #334155; margin-bottom: 4px;">${hz.description}</div>
           <div style="font-size: 11px; color: #64748b;">
             <div>Speed: <b>${hz.speed} km/h</b> (Limit: ${hz.speedLimit})</div>
-            <div>Time: <b>${hz.formattedTime || new Date(hz.time).toLocaleTimeString()}</b></div>
+            <div>Time: <b>${hz.formattedTime || new Date(hz.time).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true })}</b></div>
           </div>
         </div>
       `);
@@ -844,9 +844,9 @@ const DrivingHazard = () => {
                     filteredHazards.map((hz) => (
                       <tr key={hz.id} className="hover:bg-red-50/30 transition">
                         <td className="py-2.5 px-4 font-medium text-gray-900">
-                          {hz.formattedTime || new Date(hz.time).toLocaleTimeString()}
+                          {hz.formattedTime || new Date(hz.time).toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true })}
                           <span className="block text-[10px] text-gray-400 font-normal">
-                            {new Date(hz.time).toISOString().split("T")[0]}
+                            {new Date(hz.time).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" })}
                           </span>
                         </td>
                         <td className="py-2.5 px-4">

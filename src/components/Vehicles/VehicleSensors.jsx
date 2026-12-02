@@ -531,7 +531,15 @@ export default function VehicleSensors() {
                           </span>
                         </div>
                         <span className="text-[11px] text-gray-500">
-                          {ev.timestamp || ev.device_time ? new Date(ev.timestamp || ev.device_time).toLocaleTimeString() : "-"}
+                          {ev.timestamp || ev.device_time
+                            ? new Date(ev.timestamp || ev.device_time).toLocaleTimeString("en-GB", {
+                                timeZone: "Asia/Dhaka",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                second: "2-digit",
+                                hour12: true,
+                              })
+                            : "-"}
                         </span>
                       </div>
                     ))}

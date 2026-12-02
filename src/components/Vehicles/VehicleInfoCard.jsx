@@ -18,6 +18,7 @@ const VehicleInfoCard = ({ vehicle, onClose }) => {
     const date = new Date(timeString);
 
     const formatted = date.toLocaleString("en-US", {
+      timeZone: "Asia/Dhaka",
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",

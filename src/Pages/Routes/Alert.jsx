@@ -37,7 +37,10 @@ function severityDotClass(alarmCode) {
 
 function formatAlarmTime(deviceTime) {
   if (!deviceTime) return "-";
-  const utcDate = new Date(deviceTime.replace(" ", "T") + "Z");
+  const raw = String(deviceTime).trim();
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const normalized = hasTz ? raw : raw.replace(" ", "T") + "Z";
+  const utcDate = new Date(normalized);
   if (Number.isNaN(utcDate.getTime())) return deviceTime;
   return utcDate.toLocaleString("en-GB", {
     timeZone: "Asia/Dhaka",

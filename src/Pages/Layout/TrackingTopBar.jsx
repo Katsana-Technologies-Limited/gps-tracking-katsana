@@ -287,6 +287,7 @@ const TrackingTopBar = ({ onMenuClick }) => {
                               ? new Date(a.device_time).toLocaleTimeString(
                                   "en-GB",
                                   {
+                                    timeZone: "Asia/Dhaka",
                                     hour: "2-digit",
                                     minute: "2-digit",
                                     hour12: true,

@@ -123,6 +123,7 @@ export default function TripsBox() {
                     </td>
                     <td className="text-center p-2 text-gray-600 font-mono text-[11px]">
                       {new Date(t.startTime).toLocaleTimeString("en-GB", {
+                        timeZone: "Asia/Dhaka",
                         hour: "2-digit",
                         minute: "2-digit",
                       })}

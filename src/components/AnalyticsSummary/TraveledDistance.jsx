@@ -47,16 +47,15 @@ const TraveledDistance = () => {
     if (responseData?.days && Array.isArray(responseData.days) && responseData.days.length > 0) {
       return responseData.days;
     }
-    // Dynamic rolling 7 days if data not yet arrived
+    // Dynamic rolling 7 days in Bangladesh Standard Time (Asia/Dhaka, UTC+6) if data not yet arrived
     const fallbackDays = [];
-    const now = new Date();
+    const nowMs = Date.now();
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
+      const d = new Date(nowMs - i * 86400000);
       fallbackDays.push({
-        name: d.toLocaleDateString("en-US", { weekday: "short" }),
-        label: d.toLocaleDateString("en-US", { day: "2-digit", month: "short" }),
-        date: d.toISOString().split("T")[0],
+        name: d.toLocaleDateString("en-US", { timeZone: "Asia/Dhaka", weekday: "short" }),
+        label: d.toLocaleDateString("en-US", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short" }),
+        date: d.toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }),
         value: 0,
         distance: 0,
         vehicles: responseData?.vehicleCount || totalAccountVehicles || 1,

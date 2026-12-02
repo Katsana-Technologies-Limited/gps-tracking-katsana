@@ -1235,11 +1235,13 @@ const VehicleRoute = () => {
               <div className="text-[10px] text-gray-500 font-mono pt-1 border-t border-gray-100 flex items-center gap-1">
                 <Clock size={11} className="text-gray-400" />
                 {new Date(cursorPos.time).toLocaleTimeString("en-GB", {
+                  timeZone: "Asia/Dhaka",
                   hour: "2-digit",
                   minute: "2-digit",
                   second: "2-digit",
                 })}{" "}
                 • {new Date(cursorPos.time).toLocaleDateString("en-GB", {
+                  timeZone: "Asia/Dhaka",
                   day: "2-digit",
                   month: "short",
                 })}
@@ -1283,6 +1285,7 @@ const VehicleRoute = () => {
                   <span className="text-gray-300">•</span>
                   <span className="font-mono text-gray-600">
                     {new Date(cursorPos.time).toLocaleTimeString("en-GB", {
+                      timeZone: "Asia/Dhaka",
                       hour: "2-digit",
                       minute: "2-digit",
                       second: "2-digit",
@@ -1518,6 +1521,7 @@ const VehicleRoute = () => {
                           </p>
                           <p className="text-[10px] text-gray-400">
                             {new Date(st.startTime).toLocaleTimeString("en-GB", {
+                              timeZone: "Asia/Dhaka",
                               hour: "2-digit",
                               minute: "2-digit",
                             })}

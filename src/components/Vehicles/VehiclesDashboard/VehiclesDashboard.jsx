@@ -164,8 +164,9 @@ export default function VehiclesDashboard() {
 
       if (liveDevice?.time) {
         const timestamp = new Date(liveDevice.time);
-        date = timestamp.toLocaleDateString("en-GB");
+        date = timestamp.toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka" });
         time = timestamp.toLocaleTimeString("en-GB", {
+          timeZone: "Asia/Dhaka",
           hour: "2-digit",
           minute: "2-digit",
           hour12: true,
