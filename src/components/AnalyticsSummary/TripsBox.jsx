@@ -75,7 +75,7 @@ export default function TripsBox() {
         {/* Content Body */}
         {isLoading && !responseData ? (
           <div className="h-44 flex justify-center items-center">
-            <LoadingSpinner />
+            <LoadingSpinner fullScreen={false} />
           </div>
         ) : trips.length === 0 ? (
           /* Clean Empty State */

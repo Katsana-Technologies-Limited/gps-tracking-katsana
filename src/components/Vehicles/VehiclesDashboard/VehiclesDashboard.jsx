@@ -4,9 +4,7 @@ import { RotateCw, Download } from "lucide-react";
 import useCustomerVehicle from "../../../hooks/useCustomerVehicle";
 import useVtsAllDevices from "../../../hooks/useVtsAllDevices";
 import NearbyLandmarkCell from "../NearbyLandmarkCell";
-import { useLocation } from "react-router-dom";
 import useSelectedImeis from "../../../hooks/useSelectedImeis";
-import LoadingSpinner from "../../utils/LoadingSpinner";
 import { MeterIcon } from "./MeterIcon";
 import { getSpeedStatusInfo } from "./getSpeedStatusInfo";
 import { formatDate } from "../../../utilits/formatDate";
@@ -33,9 +31,6 @@ function getRenewalInfo(expiryDate) {
 }
 
 export default function VehiclesDashboard() {
-  const location = useLocation();
-  const dashboardVisible =
-    location.pathname === "/dashboard/vehicles/dashboard";
   const {
     data: customerVehicles = [],
     isLoading,
@@ -232,8 +227,6 @@ export default function VehiclesDashboard() {
 
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  if (isLoading) return <LoadingSpinner />;
-
   return (
     <div className="space-y-4 scrollbar-thin">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -273,7 +266,22 @@ export default function VehiclesDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {paginated.map((vehicle) => {
+                {isLoading && customerVehicles.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-sm text-gray-500">
+                      <span className="inline-flex items-center gap-2">
+                        <RotateCw size={16} className="animate-spin text-orange-500" />
+                        Loading vehicles...
+                      </span>
+                    </td>
+                  </tr>
+                ) : paginated.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-sm text-gray-500">
+                      No vehicles to display.
+                    </td>
+                  </tr>
+                ) : paginated.map((vehicle) => {
                   const speedStatusInfo = getSpeedStatusInfo(vehicle);
                   let statusClass = "bg-gray-100 text-gray-600";
                   if (vehicle.deviceStatus === "Online") {
