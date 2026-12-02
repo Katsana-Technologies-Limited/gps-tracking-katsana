@@ -20,12 +20,17 @@ const statusStyle = {
 
 const VehiclesStatusOption = ({ onStatsChange }) => {
   const dispatch = useDispatch();
+  const reduxSelectedImeis = useSelector(
+    (state) => state.vehicles.selectedImeis,
+  );
   const selectedLastImei = useSelector(
     (state) => state.vehicles.selectedLastImei,
   );
   const [activeTab, setActiveTab] = useState("All");
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState([]);
+  const [selected, setSelected] = useState(() =>
+    Array.isArray(reduxSelectedImeis) ? reduxSelectedImeis : [],
+  );
   const isInitialMount = useRef(true);
 
   const { data: customerVehicles = [], isLoading } = useCustomerVehicle();
@@ -107,13 +112,17 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
     return list;
   }, [VEHICLES, activeTab, query]);
 
-  // Initial selection: select all vehicles once on initial load
+  // Initial selection: select all vehicles once on initial load if Redux has none yet
   useEffect(() => {
     if (VEHICLES.length > 0 && isInitialMount.current) {
+      isInitialMount.current = false;
+      if (Array.isArray(reduxSelectedImeis) && reduxSelectedImeis.length > 0) {
+        setSelected(reduxSelectedImeis);
+        return;
+      }
       const allImeis = VEHICLES.map((v) => v.imei).filter(Boolean);
       setSelected(allImeis);
       dispatch(setSelectedImeis(allImeis));
-      isInitialMount.current = false;
     }
   }, [VEHICLES.length, dispatch]);
 

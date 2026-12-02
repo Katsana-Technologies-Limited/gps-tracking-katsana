@@ -35,7 +35,12 @@ const TraveledDistance = () => {
     ["traveled-distance", queryKeyParam],
     url,
     true,
-    { refetchInterval: 15000 }
+    {
+      refetchInterval: 60000,
+      refetchIntervalInBackground: false,
+      staleTime: 30000,
+      placeholderData: (prev) => prev,
+    }
   );
 
   const days = useMemo(() => {

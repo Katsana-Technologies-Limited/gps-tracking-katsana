@@ -31,7 +31,12 @@ export default function TripsBox() {
     ["recent-trips", queryKeyParam],
     url,
     true,
-    { refetchInterval: 15000 }
+    {
+      refetchInterval: 60000,
+      refetchIntervalInBackground: false,
+      staleTime: 30000,
+      placeholderData: (prev) => prev,
+    }
   );
 
   const trips = useMemo(() => {
@@ -143,7 +148,7 @@ export default function TripsBox() {
       <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400 mt-2">
         <span className="flex items-center gap-1">
           <Clock size={12} />
-          Auto-updates every 15s
+          Updates silently every 60s
         </span>
         <Link
           to="/dashboard/drive-mark/daily-analytics"
