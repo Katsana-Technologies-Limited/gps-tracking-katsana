@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="cngGreen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#15803d"/>
+      <stop offset="30%" stop-color="#22c55e"/>
+      <stop offset="70%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+    <filter id="cngShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#0f172a" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+  <g filter="url(#cngShadow)">
+    <!-- Single front wheel peeking at nose (pointing strictly North 0°) -->
+    <rect x="29" y="6" width="6" height="9" rx="2.5" fill="#1e293b"/>
+    <!-- Tapered front nose fairing -->
+    <path d="M26 12 C28.5 9.5 35.5 9.5 38 12 L42.5 22 L21.5 22 Z" fill="url(#cngGreen)" stroke="#14532d" stroke-width="1.1"/>
+    <!-- Bright front center headlight -->
+    <ellipse cx="32" cy="11.5" rx="3.4" ry="1.8" fill="#fef08a" stroke="#eab308" stroke-width="0.6"/>
+    <!-- Curved front windshield -->
+    <path d="M22.5 19.5 C26 17.5 38 17.5 41.5 19.5 L42.5 25 L21.5 25 Z" fill="#1e293b"/>
+    <!-- Side mirrors -->
+    <rect x="17.5" y="19.5" width="3.8" height="2.2" rx="1" fill="#166534"/>
+    <rect x="42.7" y="19.5" width="3.8" height="2.2" rx="1" fill="#166534"/>
+    <!-- Main wide CNG canopy roof -->
+    <path d="M20 24.5 L44 24.5 C45.8 24.5 46.5 26 46.5 28 L46.5 49.5 C46.5 53.5 43.5 56 39 56.5 L25 56.5 C20.5 56 17.5 53.5 17.5 49.5 L17.5 28 C17.5 26 18.2 24.5 20 24.5 Z" fill="url(#cngGreen)" stroke="#14532d" stroke-width="1.2"/>
+    <!-- Yellow-green canopy top accent / roof ribs -->
+    <rect x="21.5" y="28" width="21" height="22" rx="3.5" fill="#16a34a" stroke="#86efac" stroke-width="0.9"/>
+    <line x1="23" y1="35" x2="41" y2="35" stroke="#bbf7d0" stroke-width="0.8" opacity="0.7"/>
+    <line x1="23" y1="43" x2="41" y2="43" stroke="#bbf7d0" stroke-width="0.8" opacity="0.7"/>
+    <!-- Rear red taillights -->
+    <rect x="19.5" y="54.2" width="5.5" height="2.2" rx="0.8" fill="#ef4444"/>
+    <rect x="39" y="54.2" width="5.5" height="2.2" rx="0.8" fill="#ef4444"/>
+  </g>
+</svg>

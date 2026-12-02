@@ -9,6 +9,7 @@ import { Check, Search } from "lucide-react";
 import LoadingSpinner from "../utils/LoadingSpinner";
 import useCustomerVehicle from "../../hooks/useCustomerVehicle";
 import useVtsAllDevices from "../../hooks/useVtsAllDevices";
+import { getVehicleCategoryIcon } from "../../utilits/vehicleIcons";
 
 const TABS = ["All", "Offline", "Online", "Suspended"];
 
@@ -46,9 +47,7 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
       else if (rawOnline === "online" || rawOnline === "ack") status = "Online";
       else if (rawOnline) status = "Offline";
 
-      const rawCategory = String(v.category || v.categorary || v.vehicle_type || '').toLowerCase();
-      const carIcon = "/car-icon.svg";
-      const vehicleImg = v.vehicle_type_image || (rawCategory.includes("truck") ? "/icons/vehicle/truck.svg" : rawCategory.includes("bike") || rawCategory.includes("motorcycle") ? "/icons/vehicle/motorcycle.svg" : carIcon);
+      const vehicleImg = getVehicleCategoryIcon(v);
 
       const speedNum = Number(live?.speed ?? v?.speed ?? 0);
       let isEngineOn = Boolean(
@@ -271,11 +270,11 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
                   />
                   <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center p-1 shrink-0">
                     <img
-                      src={v?.vehicle_type_image ? `${import.meta.env.VITE_API_URL || ""}${v.vehicle_type_image}` : "/car-icon.svg"}
-                      alt="vehicle"
+                      src={v?.vehicle_type_image || "/icons/vehicle/top-car.svg"}
+                      alt={v.category || "vehicle"}
                       className="max-w-full max-h-full object-contain"
                       onError={(e) => {
-                        e.target.src = "/car-icon.svg";
+                        e.target.src = "/icons/vehicle/top-car.svg";
                       }}
                     />
                   </div>

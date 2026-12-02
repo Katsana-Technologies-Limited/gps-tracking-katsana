@@ -8,6 +8,7 @@ import { IoCloseCircle } from "react-icons/io5";
 import { HiOutlineCpuChip } from "react-icons/hi2";
 import { IoChevronDown, IoChevronUp } from "react-icons/io5";
 import VehicleActions from "./VehicleActions";
+import { getVehicleCategoryIcon } from "../../utilits/vehicleIcons";
 
 const VehicleInfoCard = ({ vehicle, onClose }) => {
   const [showSensors, setShowSensors] = useState(false);
@@ -95,11 +96,11 @@ const VehicleInfoCard = ({ vehicle, onClose }) => {
           <p className="text-xs text-orange-100">{vehicle.imei ? `IMEI: ${vehicle.imei}` : ""}</p>
         </div>
         <img
-          src={vehicle?.vehicle_type_image ? `${import.meta.env.VITE_API_URL}${vehicle.vehicle_type_image}` : "/car-icon.svg"}
-          className="w-7 h-7 object-contain"
-          alt={vehicle?.vehicle_type_name || "vehicle icon"}
+          src={getVehicleCategoryIcon(vehicle)}
+          className="w-8 h-8 object-contain"
+          alt={vehicle?.category || vehicle?.vehicle_type_name || "vehicle icon"}
           onError={(e) => {
-            e.target.src = "/car-icon.svg";
+            e.target.src = "/icons/vehicle/top-car.svg";
           }}
         />
         <div>

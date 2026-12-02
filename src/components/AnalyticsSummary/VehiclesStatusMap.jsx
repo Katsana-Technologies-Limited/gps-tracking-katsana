@@ -32,6 +32,7 @@ import useGoogleMaps from "../../hooks/useGoogleMaps";
 import GoogleMapsKeyNotice from "../common/GoogleMapsKeyNotice";
 import useLiveVehicle from "../../services/liveVehicle";
 import { VehicleTrail } from "../../utilits/vehicleTrail";
+import { getVehicleCategoryIcon } from "../../utilits/vehicleIcons";
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 48 48" className="w-4 h-4 inline-block" xmlns="http://www.w3.org/2000/svg">
@@ -137,13 +138,7 @@ export default function VehiclesStatusMap() {
     const map = {};
     vehiclesData.forEach((vehicle) => {
       if (vehicle.imei) {
-        const cat = String(vehicle.category || vehicle.categorary || vehicle.vehicle_type || '').toLowerCase();
-        const img = cat.includes('truck') || cat.includes('van') || cat.includes('bus')
-          ? '/icons/vehicle/top-truck.svg'
-          : cat.includes('bike') || cat.includes('motorcycle') || cat.includes('scooter')
-            ? '/icons/vehicle/top-motorcycle.svg'
-            : '/icons/vehicle/top-car.svg';
-        map[vehicle.imei] = img;
+        map[vehicle.imei] = getVehicleCategoryIcon(vehicle);
       }
     });
     return map;
@@ -433,7 +428,7 @@ export default function VehiclesStatusMap() {
         div.style.willChange = "transform";
         div.style.transform = "translate3d(-9999px, -9999px, 0)";
 
-        const vehicleImage = vehicleImageMap[this.imei] || "/icons/vehicle/top-car.svg";
+        const vehicleImage = vehicleImageMap[this.imei] || getVehicleCategoryIcon(this.device);
         const waveColor = getVehicleWaveColor(this.device);
         const name = this.device.name || this.device.plateNumber || this.device.vehicle_name || `Tracker ${this.imei.slice(-4)}`;
 
@@ -515,7 +510,7 @@ export default function VehiclesStatusMap() {
         const w2 = this.div.querySelector(".marker-wave-2");
         if (w2) w2.style.backgroundColor = waveColor;
 
-        const vehicleImage = vehicleImageMap[this.imei] || "/icons/vehicle/top-car.svg";
+        const vehicleImage = vehicleImageMap[this.imei] || getVehicleCategoryIcon(this.device);
         const img = this.div.querySelector(".marker-img");
         if (img && img.getAttribute("src") !== vehicleImage) img.setAttribute("src", vehicleImage);
       }
