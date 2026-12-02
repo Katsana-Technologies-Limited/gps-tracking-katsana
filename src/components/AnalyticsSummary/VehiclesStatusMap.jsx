@@ -242,6 +242,8 @@ export default function VehiclesStatusMap() {
         this.lat = lat;
         this.lng = lng;
         this.container = container;
+        this.resizeObserver = null;
+        this.stopMapEvent = (e) => e.stopPropagation();
         this.setMap(map);
       }
 
@@ -253,26 +255,99 @@ export default function VehiclesStatusMap() {
         this.container.style.left = "0px";
         this.container.style.top = "0px";
         this.container.style.willChange = "transform";
-        this.container.style.transform = "translate3d(-9999px, -9999px, 0) translate(-50%, -100%)";
+        this.container.style.transform = "translate3d(-9999px, -9999px, 0)";
+        this.container.addEventListener("wheel", this.stopMapEvent, { passive: true });
+        this.container.addEventListener("mousedown", this.stopMapEvent);
+        this.container.addEventListener("touchstart", this.stopMapEvent, { passive: true });
         panes?.floatPane?.appendChild(this.container);
+
+        if (typeof ResizeObserver !== "undefined") {
+          this.resizeObserver = new ResizeObserver(() => this.draw());
+          this.resizeObserver.observe(this.container);
+        }
+        requestAnimationFrame(() => this.draw());
       }
 
       draw() {
         const projection = this.getProjection();
         if (!projection || !this.container) return;
+        const mapDiv = map.getDiv();
+        const mapW = mapDiv?.clientWidth || 800;
+        const mapH = mapDiv?.clientHeight || 560;
+        const pad = 12;
+        const gap = 36;
+
+        // Ensure card can never exceed the map viewport height
+        const maxCardH = Math.max(200, mapH - pad * 2);
+        this.container.style.maxHeight = `${maxCardH}px`;
+        this.container.style.display = "flex";
+
         const latLng = new window.google.maps.LatLng(this.lat, this.lng);
-        const point = projection.fromLatLngToDivPixel(latLng);
-        if (point) {
-          const isNearTop = point.y < 260;
-          const yOffset = isNearTop ? 45 : -65;
-          const transformY = isNearTop ? "translate(-50%, 0%)" : "translate(-50%, -100%)";
-          this.container.style.transform = `translate3d(${point.x}px, ${point.y + yOffset}px, 0) ${transformY}`;
+        const divPt = projection.fromLatLngToDivPixel(latLng);
+        const viewPt = projection.fromLatLngToContainerPixel(latLng);
+        if (!divPt || !viewPt) return;
+
+        const cardW = Math.min(this.container.offsetWidth || 384, mapW - pad * 2);
+        const cardH = Math.min(this.container.offsetHeight || 340, maxCardH);
+        const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+        let left;
+        let top;
+        let placement = "top";
+
+        if (viewPt.y - gap - cardH >= pad) {
+          // Fits cleanly above the vehicle
+          placement = "top";
+          top = viewPt.y - gap - cardH;
+          left = viewPt.x - cardW / 2;
+        } else if (viewPt.y + gap + cardH <= mapH - pad) {
+          // Fits cleanly below the vehicle
+          placement = "bottom";
+          top = viewPt.y + gap;
+          left = viewPt.x - cardW / 2;
+        } else if (viewPt.x + gap + cardW <= mapW - pad) {
+          // Fits cleanly to the right of the vehicle
+          placement = "right";
+          left = viewPt.x + gap;
+          top = viewPt.y - cardH / 2;
+        } else if (viewPt.x - gap - cardW >= pad) {
+          // Fits cleanly to the left of the vehicle
+          placement = "left";
+          left = viewPt.x - gap - cardW;
+          top = viewPt.y - cardH / 2;
+        } else {
+          // Compact viewport: keep centered and strictly inside map edges
+          placement = "center";
+          left = viewPt.x - cardW / 2;
+          top = viewPt.y - cardH / 2;
         }
+
+        // Strictly clamp within visible map bounds so no portion is clipped off-screen
+        left = clamp(left, pad, Math.max(pad, mapW - cardW - pad));
+        top = clamp(top, pad, Math.max(pad, mapH - cardH - pad));
+
+        const pointer = this.container.querySelector(".card-tooltip-pointer");
+        if (pointer) {
+          pointer.style.display = placement === "top" ? "block" : "none";
+        }
+
+        const dx = left - viewPt.x;
+        const dy = top - viewPt.y;
+        this.container.style.transform = `translate3d(${Math.round(divPt.x + dx)}px, ${Math.round(divPt.y + dy)}px, 0)`;
       }
 
       onRemove() {
-        if (this.container && this.container.parentNode) {
-          this.container.parentNode.removeChild(this.container);
+        if (this.resizeObserver) {
+          this.resizeObserver.disconnect();
+          this.resizeObserver = null;
+        }
+        if (this.container) {
+          this.container.removeEventListener("wheel", this.stopMapEvent);
+          this.container.removeEventListener("mousedown", this.stopMapEvent);
+          this.container.removeEventListener("touchstart", this.stopMapEvent);
+          if (this.container.parentNode) {
+            this.container.parentNode.removeChild(this.container);
+          }
         }
       }
 
@@ -665,17 +740,17 @@ export default function VehiclesStatusMap() {
 
 
 
-      {/* Selected Vehicle Info Card Popup - Positioned dynamically on top of the vehicle marker */}
+      {/* Selected Vehicle Info Card Popup - Positioned dynamically inside visible map bounds */}
       {selectedVehicleId && selectedVehicleFull && cardContainerRef.current && createPortal(
-        <div className="relative flex flex-col items-center drop-shadow-2xl">
-          <div className="relative">
+        <div className="relative flex flex-col items-center max-h-full drop-shadow-2xl">
+          <div className="relative max-h-full flex">
             <VehicleInfoCard
               vehicle={selectedVehicleFull}
               onClose={() => setSelectedVehicleId(null)}
             />
           </div>
-          {/* Tooltip Triangle Pointer pointing directly to the vehicle marker */}
-          <div className="w-0 h-0 border-l-[11px] border-l-transparent border-r-[11px] border-r-transparent border-t-[13px] border-t-white drop-shadow-md -mt-0.5"></div>
+          {/* Tooltip Triangle Pointer (shown only when placed directly above the marker) */}
+          <div className="card-tooltip-pointer w-0 h-0 border-l-[11px] border-l-transparent border-r-[11px] border-r-transparent border-t-[13px] border-t-white drop-shadow-md -mt-0.5"></div>
         </div>,
         cardContainerRef.current
       )}

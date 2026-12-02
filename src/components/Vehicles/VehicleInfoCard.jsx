@@ -76,7 +76,7 @@ const VehicleInfoCard = ({ vehicle, onClose }) => {
   })();
 
   return (
-    <div className="relative w-84 sm:w-96 max-w-[calc(100vw-36px)] max-h-[75vh] flex flex-col rounded-2xl shadow-2xl px-2.5 pt-6 pb-2 bg-white overflow-hidden z-30 pointer-events-auto cursor-default">
+    <div className="relative w-84 sm:w-96 max-w-[calc(100vw-36px)] max-h-full flex flex-col rounded-2xl shadow-2xl px-2.5 pt-6 pb-2 bg-white overflow-y-auto z-30 pointer-events-auto cursor-default">
       {/* ❌ Close Button (Red marked icon style) */}
       <button
         onClick={(e) => {

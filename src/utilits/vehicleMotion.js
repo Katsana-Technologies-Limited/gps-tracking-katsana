@@ -189,11 +189,14 @@ export class VehicleMotion {
       ],
       jump: false,
       ready: true,
-      onRoad: meters <= this.o.unmatchedTrailM,
+      onRoad: true,
     };
-    if (implied > this.o.maxSpeedKmh) seg.jump = true;
-    else if (gap > this.o.maxGapMs) {
+    if (implied > this.o.maxSpeedKmh) {
+      seg.jump = true;
+      seg.onRoad = false;
+    } else if (gap > this.o.maxGapMs) {
       seg.jump = meters > this.o.teleportMeters;
+      seg.onRoad = !seg.jump;
       const speed = Math.max(to.speed || 0, 15) / 3.6;
       seg.start = to.time - Math.min(10000, (meters / speed) * 1000);
     }
@@ -217,8 +220,8 @@ export class VehicleMotion {
       const path = await request;
       if (acceptSnappedPath(path, from, to, this.o)) {
         seg.path = path;
-        seg.onRoad = gap <= this.o.maxGapMs;
       }
+      seg.onRoad = !seg.jump;
       seg.ready = true;
     });
   }
@@ -287,8 +290,8 @@ export class VehicleMotion {
         seg.lengths[i - 1] + distanceM(seg.path[i - 1], seg.path[i]),
       );
     seg.joined = true;
-    // Getting back onto the road is movement, but not a road: not drawn.
-    seg.stub = seg.lengths[1] > 4 ? seg.lengths[1] : 0;
+    // Keep trail continuous when connecting onto a snapped road path (no stub gap)
+    seg.stub = 0;
     this.onRoad = seg.onRoad;
   }
 
