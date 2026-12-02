@@ -66,7 +66,7 @@ export default function VehiclesStatusMap() {
   const overlaysMapRef = useRef({});
   const trailsRef = useRef({});
   const startLiveVehicle = useLiveVehicle();
-  const followRef = useRef(true);
+  const followedImeiRef = useRef(null);
   const lastSelectedImeiRef = useRef(null);
   const cardOverlayRef = useRef(null);
   const cardContainerRef = useRef(null);
@@ -180,9 +180,6 @@ export default function VehiclesStatusMap() {
       });
 
       trafficLayerRef.current = new window.google.maps.TrafficLayer();
-      map.addListener("dragstart", () => {
-        followRef.current = false;
-      });
       map.addListener("click", () => {
         setSelectedVehicleId(null);
       });
@@ -539,20 +536,19 @@ export default function VehiclesStatusMap() {
           cardOverlayRef.current?.updatePosition(lat, lng);
         }
 
-        // Follow and zoom automatically by default whenever the active vehicle is moving
+        // Follow the specifically clicked vehicle (or the sole vehicle if only 1 exists)
+        const totalOverlays = Object.keys(overlaysMapRef.current).length;
         const activeFollowImei =
-          selectedVehicleIdRef.current ||
-          lastSelectedImeiRef.current ||
-          Object.keys(overlaysMapRef.current)[0];
+          followedImeiRef.current ||
+          (totalOverlays === 1 ? this.imei : null);
         const isMoving = moved || Number(this.device?.speed || 0) > 2;
         if (activeFollowImei === this.imei && isMoving) {
           this.keepInView(true);
         }
       }
 
-      // Smoothly follow and auto-zoom to street level whenever the vehicle is moving
+      // Smoothly follow and keep the followed vehicle centered at street zoom
       keepInView(autoZoom = false) {
-        if (!followRef.current) return;
         const now = performance.now();
         if (autoZoom && map.getZoom() < 17 && now - (this.lastZoom ?? 0) > 2000) {
           this.lastZoom = now;
@@ -590,17 +586,15 @@ export default function VehiclesStatusMap() {
       if (!overlay) {
         overlay = new VehicleMarkerOverlay(d, (device) => {
           const devImei = String(device.device_data?.imei ?? device.imei);
+          followedImeiRef.current = devImei;
+          focusedImeiRef.current = devImei;
           setSelectedVehicleId(devImei);
           dispatch(setSelectedLastImei(devImei));
-          followRef.current = true;
           const marker = overlaysMapRef.current[devImei];
-          map.panTo({ lat: marker.currentLat, lng: marker.currentLng });
-          if (map.getZoom() < 16) map.setZoom(17);
-          setTimeout(() => {
-            if (mapInstanceRef.current) {
-              mapInstanceRef.current.panBy(0, -130);
-            }
-          }, 120);
+          if (marker && isValidCoord(marker.currentLng, marker.currentLat)) {
+            map.panTo({ lat: marker.currentLat, lng: marker.currentLng });
+            if (map.getZoom() < 17) map.setZoom(17);
+          }
         });
         overlaysMapRef.current[imei] = overlay;
       } else {
@@ -611,6 +605,9 @@ export default function VehiclesStatusMap() {
     // Remove overlays and polylines for removed devices
     Object.keys(overlaysMapRef.current).forEach((imei) => {
       if (!activeImeis.has(imei)) {
+        if (followedImeiRef.current === imei) {
+          followedImeiRef.current = null;
+        }
         overlaysMapRef.current[imei]?.setMap(null);
         delete overlaysMapRef.current[imei];
         trailsRef.current[imei]?.remove();
@@ -619,8 +616,8 @@ export default function VehiclesStatusMap() {
     });
   }, [mapDevices, vehicleImageMap, isLoaded]);
 
-  // 4. Focus on Last Selected IMEI
-  const focusedImeiRef = useRef(null);
+  // 4. Focus and follow when a specific vehicle is clicked in the fleet sidebar
+  const focusedImeiRef = useRef(lastSelectedImei);
   useEffect(() => {
     if (!lastSelectedImei || !mapInstanceRef.current) return;
     // Selection changes only: re-centring on every GPS update makes the map jump.
@@ -630,42 +627,43 @@ export default function VehiclesStatusMap() {
     );
     if (!device) return;
 
-    const lat = Number(device.lat ?? device.latitude ?? device.vts_device?.lat);
-    const lng = Number(device.lng ?? device.longitude ?? device.vts_device?.lng);
+    const marker = overlaysMapRef.current[lastSelectedImei];
+    const lat = Number(marker?.currentLat ?? device.lat ?? device.latitude ?? device.vts_device?.lat);
+    const lng = Number(marker?.currentLng ?? device.lng ?? device.longitude ?? device.vts_device?.lng);
     if (isValidCoord(lng, lat)) {
       focusedImeiRef.current = lastSelectedImei;
-      followRef.current = true;
+      followedImeiRef.current = lastSelectedImei;
       setSelectedVehicleId(lastSelectedImei);
       mapInstanceRef.current.panTo({ lat, lng });
-      if (mapInstanceRef.current.getZoom() < 16) {
+      if (mapInstanceRef.current.getZoom() < 17) {
         mapInstanceRef.current.setZoom(17);
       }
-      setTimeout(() => {
-        if (mapInstanceRef.current) {
-          mapInstanceRef.current.panBy(0, -130);
-        }
-      }, 120);
     }
   }, [lastSelectedImei, baseDevices]);
 
-  // 5. Fit Bounds to active vehicles (zooms directly to single vehicle and re-enables auto-follow)
+  // 5. Fit Bounds to all active vehicles (shows all when multiple exist; zooms & follows when single)
   const fitToAll = () => {
     const map = mapInstanceRef.current;
     if (!map || !window.google?.maps || !mapDevices.length) return;
 
     const validDevices = mapDevices
       .map((d) => ({
+        imei: String(d.device_data?.imei ?? d.imei ?? ""),
         lat: Number(d.lat ?? d.latitude ?? d.vts_device?.lat),
         lng: Number(d.lng ?? d.longitude ?? d.vts_device?.lng),
       }))
       .filter((p) => isValidCoord(p.lng, p.lat));
 
     if (validDevices.length === 1) {
-      followRef.current = true;
+      followedImeiRef.current = validDevices[0].imei || null;
       map.panTo({ lat: validDevices[0].lat, lng: validDevices[0].lng });
       map.setZoom(17);
       return;
     }
+
+    // Multiple vehicles: show all on screen without locking onto a single vehicle until clicked
+    followedImeiRef.current = null;
+    setSelectedVehicleId(null);
 
     const bounds = new window.google.maps.LatLngBounds();
     validDevices.forEach((p) => {
