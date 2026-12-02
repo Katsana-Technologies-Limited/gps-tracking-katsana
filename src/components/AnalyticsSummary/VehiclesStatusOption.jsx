@@ -155,20 +155,6 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
     }
   };
 
-  const handleVehicleClick = (v) => {
-    if (!v?.imei) return;
-    // Ensure vehicle is selected so it is displayed on the map
-    if (!selected.includes(v.imei)) {
-      dispatch(setSelectedImeis([...selected, v.imei]));
-    }
-
-    // Clear then dispatch to guarantee change detection triggers flyTo and card popup
-    dispatch(setSelectedLastImei(null));
-    setTimeout(() => {
-      dispatch(setSelectedLastImei(v.imei));
-    }, 20);
-  };
-
   const toggleAll = () => {
     if (isAllSelected) {
       // Uncheck all currently visible / filtered vehicles
@@ -252,24 +238,19 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
             return (
               <div
                 key={v.id || v.imei}
-                onClick={() => handleVehicleClick(v)}
-                className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                onClick={() => toggleVehicle(v.imei)}
+                className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer select-none transition ${
                   style.bg
                 } ${isSelected ? "border-orange-400 ring-1 ring-orange-400/30 shadow-xs" : "border-gray-200 hover:border-gray-300"}`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
                     onClick={(e) => e.stopPropagation()}
-                    className="p-1.5 -m-1.5 flex items-center justify-center shrink-0"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={() => toggleVehicle(v.imei)}
-                      className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400 cursor-pointer accent-orange-500"
-                    />
-                  </div>
+                    onChange={() => toggleVehicle(v.imei)}
+                    className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400 cursor-pointer accent-orange-500 shrink-0"
+                  />
                   <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center p-1 shrink-0">
                     <img
                       src={v?.vehicle_type_image || "/icons/vehicle/top-car.svg"}
