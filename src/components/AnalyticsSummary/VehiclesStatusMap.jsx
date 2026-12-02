@@ -31,7 +31,6 @@ import VehicleStatusLegend from "../Vehicles/VehicleStatusLegend";
 import useGoogleMaps from "../../hooks/useGoogleMaps";
 import GoogleMapsKeyNotice from "../common/GoogleMapsKeyNotice";
 import useLiveVehicle from "../../services/liveVehicle";
-import { VehicleTrail } from "../../utilits/vehicleTrail";
 import { getVehicleCategoryIcon } from "../../utilits/vehicleIcons";
 
 const GoogleIcon = () => (
@@ -64,7 +63,6 @@ export default function VehiclesStatusMap() {
   const trafficLayerRef = useRef(null);
   const overlaysRef = useRef([]);
   const overlaysMapRef = useRef({});
-  const trailsRef = useRef({});
   const startLiveVehicle = useLiveVehicle();
   const lastSelectedImeiRef = useRef(null);
   const cardOverlayRef = useRef(null);
@@ -101,20 +99,6 @@ export default function VehiclesStatusMap() {
   const [selectedVehicleId, setSelectedVehicleId] = useState(null);
   const [showKeyModal, setShowKeyModal] = useState(false);
 
-  // Configurable Trail Settings (thickness, opacity, Katsana color, arrows)
-  const [trailSettings] = useState(() => {
-    try {
-      const saved = localStorage.getItem("katsana_trail_settings");
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return {
-      thickness: 5, // Slightly thicker line for travelled route
-      opacity: 0.95, // 95% opacity
-      color: "#fe8d1c", // Katsana signature vivid orange
-      showArrows: true,
-      arrowScale: 2.2,
-    };
-  });
   const dispatch = useDispatch();
   const lastSelectedImei = useSelector((state) => state.vehicles?.selectedLastImei);
   const { data: customerVehicles = [] } = useCustomerVehicle();
@@ -373,7 +357,7 @@ export default function VehiclesStatusMap() {
     lastSelectedImeiRef.current = lastSelectedImei;
   }, [lastSelectedImei]);
 
-  // Clean unmount for persistent overlays and trails
+  // Clean unmount for persistent overlays
   useEffect(() => {
     return () => {
       Object.keys(overlaysMapRef.current).forEach((imei) => {
@@ -382,9 +366,6 @@ export default function VehiclesStatusMap() {
         } catch (e) {}
       });
       overlaysMapRef.current = {};
-
-      Object.values(trailsRef.current).forEach((trail) => trail.remove());
-      trailsRef.current = {};
     };
   }, []);
 
@@ -405,11 +386,6 @@ export default function VehiclesStatusMap() {
         this.currentHeading = Number(device.course ?? device.bearing ?? device.heading ?? 0);
         // Top-down vehicle SVG nose points strictly North (0°); rotate directly by compass heading
         this.continuousHeading = this.currentHeading;
-        this.trail = new VehicleTrail(map, trailSettings);
-        if (isValidCoord(this.currentLng, this.currentLat)) {
-          this.trail.add({ lat: this.currentLat, lng: this.currentLng });
-        }
-        trailsRef.current[this.imei] = this.trail;
         this.live = startLiveVehicle(this.imei, (frame) => this.onFrame(frame));
         this.live.push(device);
         this.setMap(map);
@@ -519,14 +495,12 @@ export default function VehiclesStatusMap() {
         this.live.push(newDevice);
       }
 
-      onFrame({ lat, lng, heading, onRoad }) {
+      onFrame({ lat, lng, heading }) {
         this.currentLat = lat;
         this.currentLng = lng;
         this.currentHeading = heading;
         this.draw();
         this.updateHeading(heading);
-        if (onRoad) this.trail.add({ lat, lng });
-        else this.trail.breakLine();
 
         if (selectedVehicleIdRef.current === this.imei) {
           cardOverlayRef.current?.updatePosition(lat, lng);
@@ -562,13 +536,11 @@ export default function VehiclesStatusMap() {
       }
     });
 
-    // Remove overlays and polylines for removed devices
+    // Remove overlays for removed devices
     Object.keys(overlaysMapRef.current).forEach((imei) => {
       if (!activeImeis.has(imei)) {
         overlaysMapRef.current[imei]?.setMap(null);
         delete overlaysMapRef.current[imei];
-        trailsRef.current[imei]?.remove();
-        delete trailsRef.current[imei];
       }
     });
   }, [mapDevices, vehicleImageMap, isLoaded]);
