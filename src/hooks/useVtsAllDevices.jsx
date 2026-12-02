@@ -13,9 +13,9 @@ const useVtsAllDevices = () => {
     "/api/vts/customer/subscriptions",
     true,
     {
-      refetchInterval: 1000,
-      refetchIntervalInBackground: true,
-      staleTime: 0,
+      refetchInterval: 5000,
+      refetchIntervalInBackground: false,
+      staleTime: 2000,
     },
   );
 

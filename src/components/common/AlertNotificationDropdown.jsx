@@ -517,9 +517,9 @@ export default function AlertNotificationDropdown() {
     "/api/vts/customer/alarms",
     Boolean(userVehicles && userVehicles.length > 0),
     {
-      refetchInterval: 4000,
-      refetchIntervalInBackground: true,
-      staleTime: 1500,
+      refetchInterval: 10000,
+      refetchIntervalInBackground: false,
+      staleTime: 4000,
     }
   );
 

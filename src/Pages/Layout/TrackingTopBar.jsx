@@ -66,9 +66,9 @@ const TrackingTopBar = ({ onMenuClick }) => {
     "/api/vts/customer/alarms",
     true,
     {
-      refetchInterval: 5000,
-      refetchIntervalInBackground: true,
-      staleTime: 2000,
+      refetchInterval: 10000,
+      refetchIntervalInBackground: false,
+      staleTime: 4000,
     }
   );
 
