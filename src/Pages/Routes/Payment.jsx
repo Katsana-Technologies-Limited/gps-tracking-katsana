@@ -23,87 +23,14 @@ const PaymentPage = () => {
   const [showSavedPaymentModal, setShowSavedPaymentModal] = useState(false);
   const { data: customerVehicles = [], isLoading: isVtsLoading } = useCustomerVehicle();
 
-  // Dynamic Customer ID from auth, query params, or default (47)
-  const initialCustomerId = useMemo(() => {
-    try {
-      const searchParams = new URLSearchParams(window.location.search);
-      const queryCid = searchParams.get("customer_id") || searchParams.get("customerId");
-      if (queryCid) return String(queryCid);
-
-      const auth = JSON.parse(localStorage.getItem("vts_auth") || "{}");
-      return String(auth.customerId || auth.id || "47");
-    } catch {
-      return "47";
-    }
-  }, []);
-
-  const [customerId, setCustomerId] = useState(initialCustomerId);
-  const [coreData, setCoreData] = useState(null);
-  const [isCoreLoading, setIsCoreLoading] = useState(true);
-  const [coreError, setCoreError] = useState(null);
-
-  // Fetch subscriptions from Core API (via proxy or direct)
-  const fetchSubscriptions = async (cid) => {
-    setIsCoreLoading(true);
-    setCoreError(null);
-    try {
-      // 1. Try local proxy endpoint first (CORS safe)
-      let res = await fetch(`/api/vts/core/subscriptions/by-customer/${cid}`);
-      let data = await res.json();
-
-      if (data && data.message) {
-        setCoreError(data.message);
-      }
-      setCoreData(data);
-    } catch (err) {
-      console.warn("Core API proxy fetch failed, trying direct endpoint:", err);
-      try {
-        const directRes = await fetch(`https://core.katsana.com.bd/api/public/subscriptions/by-customer/${cid}`);
-        const directData = await directRes.json();
-        if (directData && directData.message) {
-          setCoreError(directData.message);
-        }
-        setCoreData(directData);
-      } catch (directErr) {
-        setCoreError(directErr.message || "Failed to load subscriptions");
-      }
-    } finally {
-      setIsCoreLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchSubscriptions(customerId);
-  }, [customerId]);
-
   const vehicles = useMemo(() => {
-    // If core API returned subscriptions for this customer, prioritize them!
-    if (coreData && Array.isArray(coreData.subscriptions)) {
-      return coreData.subscriptions.map((s) => ({
-        id: s.subscription_id,
-        subscriptionId: s.subscription_id,
-        subscriptionNumber: s.subscription_number || `KAT-${s.subscription_id}`,
-        vehicleName: s.registration_number || s.vehicle_name || s.subscription_number || `Vehicle ${s.subscription_id}`,
-        dueDate: s.due || s.due_date || "",
-        subscriptionFee: Number(s.subscription_fee || 0),
-        suspended: Boolean(s.suspended),
-        expired:
-          Boolean(s.suspended) ||
-          (s.due ? new Date(s.due) < new Date() : false),
-      }));
-    }
-
-    if (coreData && (coreData.message || coreData.error)) {
-      return [];
-    }
-
-    // Fallback to customerVehicles from local VTS if core has not loaded yet
+    // Strictly use local VTS subscriptions pushed into the GPS platform (no outbound CRM pulls)
     return (customerVehicles || []).map((v) => ({
-      id: v.subscription_id,
-      subscriptionId: v.subscription_id,
+      id: v.subscription_id || v.id,
+      subscriptionId: v.subscription_id || v.id,
       subscriptionNumber: v.subscription_number || "",
-      vehicleName: v.vehicle_name || "No Name",
-      dueDate: v.due_date || "",
+      vehicleName: v.vehicle_name || v.registration_no || "No Name",
+      dueDate: v.expire_date || v.due_date || v.valid_till || "",
       subscriptionFee: Number(v.subscription_fee || 0),
       suspended: Boolean(v.suspended),
       expired:
@@ -111,7 +38,7 @@ const PaymentPage = () => {
         (v.subscription_status || "").toUpperCase() === "EXPIRED" ||
         (v.expire_date ? new Date(v.expire_date) < new Date() : false),
     }));
-  }, [coreData, customerVehicles]);
+  }, [customerVehicles]);
 
   useEffect(() => {
     if (!vehicles || vehicles.length === 0) {
@@ -262,7 +189,7 @@ const PaymentPage = () => {
     );
   });
 
-  if (isCoreLoading && vehicles.length === 0) return <LoadingSpinner />;
+  if (isVtsLoading && vehicles.length === 0) return <LoadingSpinner />;
 
   return (
     <div>
