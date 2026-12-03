@@ -1,4 +1,5 @@
 import useReverseGeocode from "../../hooks/useReverseGeocode";
+import { formatDate } from "../../utilits/formatDate";
 
 const NearByLocation = ({ vehicleData }) => {
   const lat = vehicleData?.lat;
@@ -7,6 +8,13 @@ const NearByLocation = ({ vehicleData }) => {
 
   const landmark = place?.name || place?.Address || (loading ? "Locating..." : "Nearby Location");
   const address = place?.Address && place?.Address !== place?.name ? place.Address : "";
+  const rawExpireDate =
+    vehicleData?.expire_date ||
+    vehicleData?.vts_device?.expire_date ||
+    vehicleData?.valid_till ||
+    vehicleData?.vts_device?.valid_till ||
+    "";
+  const subscriptionEnds = rawExpireDate ? formatDate(rawExpireDate) : "-";
 
   return (
     <div className=" px-1 py-3 w-full max-w-70 flex flex-col justify-between relative ">
@@ -31,7 +39,7 @@ const NearByLocation = ({ vehicleData }) => {
         </a>
         <p className="mt-3 text-[13px] text-gray-800">
           <span className="font-bold">Subscription Ends: </span>
-          <span>{vehicleData?.expire_date || "15/02/2026"}</span>
+          <span>{subscriptionEnds}</span>
         </p>
       </div>
       <div className="absolute -bottom-10 right-0 left-0 h-16 pointer-events-none opacity-90">

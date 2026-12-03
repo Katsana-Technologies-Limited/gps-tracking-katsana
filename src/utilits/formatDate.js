@@ -1,7 +1,13 @@
 export function formatDate(dateString) {
   if (!dateString) return "-";
-  const date = new Date(dateString);
-  return date.toLocaleDateString("en-GB");
+  const raw = String(dateString).trim();
+  const isoDay = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDay) {
+    return `${isoDay[3]}/${isoDay[2]}/${isoDay[1]}`;
+  }
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  return date.toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka" });
 }
 
 export const formatDue = (dateStr) => {
