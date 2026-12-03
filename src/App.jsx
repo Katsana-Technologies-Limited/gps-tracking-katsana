@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Login from "./components/utils/Login/Login";
 import LoginGuest from "./components/utils/Login/LoginGuest";
+import PublicLocationShare from "./Pages/Routes/PublicLocationShare";
 import ReloadOrScrollToTop from "./components/utils/ReloadOrScrollToTop";
 import TrackingLayout from "./Pages/Layout/TrackingLayout";
 import AnalyticsSummary from "./Pages/Routes/AnalyticsSummary";
@@ -51,6 +52,7 @@ const App = () => {
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/login-guest" element={<LoginGuest />} />
+          <Route path="/share/:token" element={<PublicLocationShare />} />
           <Route
             path="/dashboard"
             element={

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search,
   Pencil,
@@ -15,8 +15,38 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import useCustomerVehicle from "../../hooks/useCustomerVehicle";
+import { useAxios } from "../../hooks/useAxios";
 
-const STORAGE_KEY = "katsana_location_share_list_v1";
+// Works reliably on BOTH HTTP (http://IP) and HTTPS origins
+async function copyTextToClipboard(text) {
+  if (!text) return false;
+  if (window.isSecureContext && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.left = "-9999px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return Boolean(ok);
+  } catch {
+    return false;
+  }
+}
 
 // Format timestamp as: "03 Dec 2026 | 01:10 pm" in Asia/Dhaka (UTC+6)
 function formatShareDateTime(isoOrMs) {
@@ -56,25 +86,6 @@ function fromDhakaDateTimeLocal(localStr) {
   return parsed.toISOString();
 }
 
-function loadStoredShares() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveStoredShares(list) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
 const DURATION_PRESETS = [
   { label: "1 Hour", minutes: 60 },
   { label: "3 Hours", minutes: 180 },
@@ -84,9 +95,12 @@ const DURATION_PRESETS = [
 ];
 
 const LocationShareList = () => {
+  const axiosUrl = useAxios();
   const { data: customerVehicles = [], isLoading: vehiclesLoading } = useCustomerVehicle();
 
-  const [shares, setShares] = useState(() => loadStoredShares());
+  const [shares, setShares] = useState([]);
+  const [sharesLoading, setSharesLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
@@ -100,7 +114,22 @@ const LocationShareList = () => {
   const [expiryLocal, setExpiryLocal] = useState("");
   const [isActiveForm, setIsActiveForm] = useState(true);
 
-  // Keep vehicle names & subscription numbers fresh against latest live customerVehicles
+  const fetchShares = useCallback(async () => {
+    try {
+      const res = await axiosUrl.get("/api/vts/location-shares");
+      const list = Array.isArray(res?.data?.shares) ? res.data.shares : [];
+      setShares(list);
+    } catch (err) {
+      console.error("Failed to fetch location shares:", err);
+    } finally {
+      setSharesLoading(false);
+    }
+  }, [axiosUrl]);
+
+  useEffect(() => {
+    fetchShares();
+  }, [fetchShares]);
+
   const vehicleByImei = useMemo(() => {
     const map = new Map();
     for (const v of customerVehicles || []) {
@@ -110,43 +139,30 @@ const LocationShareList = () => {
     return map;
   }, [customerVehicles]);
 
-  useEffect(() => {
-    saveStoredShares(shares);
-  }, [shares]);
-
-  // Enriched rows (strictly belonging to current user's vehicles when available)
   const enrichedShares = useMemo(() => {
-    const hasVehicles = vehicleByImei.size > 0;
-    return shares
-      .filter((s) => !hasVehicles || !s.imei || vehicleByImei.has(String(s.imei).trim()))
-      .map((s) => {
-        const liveVeh = s.imei ? vehicleByImei.get(String(s.imei).trim()) : null;
-        const subscriptionId =
-          liveVeh?.subscription_number ||
-          liveVeh?.subscription_id ||
-          s.subscriptionId ||
-          "-";
-        const vehicleName =
-          liveVeh?.vehicle_name ||
-          liveVeh?.registration_no ||
-          liveVeh?.name ||
-          s.vehicleName ||
-          "";
-        const lat = liveVeh?.lat ?? liveVeh?.vts_device?.lat ?? s.lat ?? null;
-        const lng = liveVeh?.lng ?? liveVeh?.vts_device?.lng ?? s.lng ?? null;
-        const isExpired = s.expiryTime ? new Date(s.expiryTime).getTime() < Date.now() : false;
-        return {
-          ...s,
-          subscriptionId,
-          vehicleName,
-          lat,
-          lng,
-          isExpired,
-        };
-      });
+    return shares.map((s) => {
+      const liveVeh = s.imei ? vehicleByImei.get(String(s.imei).trim()) : null;
+      const subscriptionId =
+        liveVeh?.subscription_number ||
+        liveVeh?.subscription_id ||
+        s.subscriptionId ||
+        "-";
+      const vehicleName =
+        liveVeh?.vehicle_name ||
+        liveVeh?.registration_no ||
+        liveVeh?.name ||
+        s.vehicleName ||
+        "";
+      const isExpired = s.expiryTime ? new Date(s.expiryTime).getTime() < Date.now() : false;
+      return {
+        ...s,
+        subscriptionId,
+        vehicleName,
+        isExpired,
+      };
+    });
   }, [shares, vehicleByImei]);
 
-  // Search filter
   const filteredShares = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return enrichedShares;
@@ -161,7 +177,6 @@ const LocationShareList = () => {
     });
   }, [enrichedShares, searchTerm]);
 
-  // Pagination
   const totalItems = filteredShares.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage));
   const safePage = Math.min(currentPage, totalPages);
@@ -176,32 +191,39 @@ const LocationShareList = () => {
   }, [searchTerm, rowsPerPage]);
 
   const buildShareUrl = (item) => {
-    if (item.lat && item.lng) {
-      return `https://www.google.com/maps?q=${item.lat},${item.lng}`;
+    if (item?.token) {
+      return `${window.location.origin}/share/${item.token}`;
     }
-    return `${window.location.origin}/dashboard/vehicles/current-location?imei=${encodeURIComponent(item.imei || "")}`;
-  };
-
-  const handleToggleActive = (id) => {
-    setShares((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        const nextActive = !item.active;
-        toast.success(nextActive ? "Location share activated" : "Location share paused");
-        return { ...item, active: nextActive };
-      })
-    );
+    return `${window.location.origin}/dashboard/vehicles/current-location?imei=${encodeURIComponent(item?.imei || "")}`;
   };
 
   const handleCopyLink = async (item) => {
     const url = buildShareUrl(item);
-    try {
-      await navigator.clipboard.writeText(url);
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
       setCopiedId(item.id);
-      toast.success("Location share link copied!");
+      toast.success("Tracking link copied to clipboard!");
       window.setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 2000);
+    } else {
+      toast.error("Please copy the link manually from the Edit dialog");
+    }
+  };
+
+  const handleToggleActive = async (item) => {
+    const nextActive = !item.active;
+    // Optimistic update
+    setShares((prev) =>
+      prev.map((s) => (s.id === item.id ? { ...s, active: nextActive } : s))
+    );
+    try {
+      await axiosUrl.patch(`/api/vts/location-shares/${item.id}`, { active: nextActive });
+      toast.success(nextActive ? "Location share activated" : "Location share paused");
     } catch {
-      toast.error("Could not copy link");
+      // Revert on error
+      setShares((prev) =>
+        prev.map((s) => (s.id === item.id ? { ...s, active: item.active } : s))
+      );
+      toast.error("Failed to update status");
     }
   };
 
@@ -232,7 +254,7 @@ const LocationShareList = () => {
     setExpiryLocal(toDhakaDateTimeLocal(baseMs + minutes * 60 * 1000));
   };
 
-  const handleSaveModal = (e) => {
+  const handleSaveModal = async (e) => {
     e.preventDefault();
     if (!selectedImei) {
       toast.error("Please select a vehicle");
@@ -245,62 +267,61 @@ const LocationShareList = () => {
       return;
     }
 
-    const veh = vehicleByImei.get(selectedImei);
-    const subscriptionId =
-      veh?.subscription_number || veh?.subscription_id || `KAT-${selectedImei.slice(-5)}`;
-    const vehicleName =
-      veh?.vehicle_name || veh?.registration_no || veh?.name || "";
-    const lat = veh?.lat ?? veh?.vts_device?.lat ?? null;
-    const lng = veh?.lng ?? veh?.vts_device?.lng ?? null;
-
-    if (editingShare) {
-      setShares((prev) =>
-        prev.map((s) =>
-          s.id === editingShare.id
-            ? {
-                ...s,
-                imei: selectedImei,
-                subscriptionId,
-                vehicleName,
-                lat,
-                lng,
-                startTime: startIso,
-                expiryTime: expiryIso,
-                active: isActiveForm,
-              }
-            : s
-        )
-      );
-      toast.success("Location share updated");
-    } else {
-      const newEntry = {
-        id: `loc_share_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        imei: selectedImei,
-        subscriptionId,
-        vehicleName,
-        lat,
-        lng,
-        startTime: startIso,
-        expiryTime: expiryIso,
-        active: isActiveForm,
-        createdAt: new Date().toISOString(),
-      };
-      setShares((prev) => [newEntry, ...prev]);
-      toast.success("Location share created");
+    setSaving(true);
+    try {
+      if (editingShare) {
+        const res = await axiosUrl.patch(`/api/vts/location-shares/${editingShare.id}`, {
+          imei: selectedImei,
+          startTime: startIso,
+          expiryTime: expiryIso,
+          active: isActiveForm,
+        });
+        const updated = res?.data?.share;
+        if (updated) {
+          setShares((prev) => prev.map((s) => (s.id === editingShare.id ? updated : s)));
+        }
+        toast.success("Location share updated");
+      } else {
+        const res = await axiosUrl.post("/api/vts/location-shares", {
+          imei: selectedImei,
+          startTime: startIso,
+          expiryTime: expiryIso,
+          active: isActiveForm,
+        });
+        const created = res?.data?.share;
+        if (created) {
+          setShares((prev) => [created, ...prev]);
+          const copied = await copyTextToClipboard(buildShareUrl(created));
+          if (copied) {
+            setCopiedId(created.id);
+            window.setTimeout(() => setCopiedId((prev) => (prev === created.id ? null : prev)), 2500);
+            toast.success("Location share created & tracking link copied!");
+          } else {
+            toast.success("Location share created!");
+          }
+        }
+      }
+      setModalOpen(false);
+      setEditingShare(null);
+    } catch (err) {
+      toast.error(err?.response?.data?.error || "Failed to save location share");
+    } finally {
+      setSaving(false);
     }
-
-    setModalOpen(false);
-    setEditingShare(null);
   };
 
-  const handleDeleteShare = (id) => {
-    setShares((prev) => prev.filter((s) => s.id !== id));
-    setModalOpen(false);
-    setEditingShare(null);
-    toast.success("Location share removed");
+  const handleDeleteShare = async (id) => {
+    try {
+      await axiosUrl.delete(`/api/vts/location-shares/${id}`);
+      setShares((prev) => prev.filter((s) => s.id !== id));
+      setModalOpen(false);
+      setEditingShare(null);
+      toast.success("Location share removed");
+    } catch {
+      toast.error("Failed to remove location share");
+    }
   };
 
-  // Pagination numbers to display
   const pageNumbers = useMemo(() => {
     const pages = [];
     const maxButtons = 5;
@@ -331,7 +352,7 @@ const LocationShareList = () => {
         </button>
       </div>
 
-      {/* Search Bar (matching reference pill-rounded white search box) */}
+      {/* Search Bar */}
       <div className="relative w-full sm:w-72 md:w-80">
         <input
           type="text"
@@ -364,14 +385,20 @@ const LocationShareList = () => {
                 <th className="py-3.5 px-3 text-left font-semibold">
                   Expiry Time
                 </th>
-                <th className="py-3.5 pl-3 pr-5 text-right rounded-r-lg w-40 font-semibold">
+                <th className="py-3.5 pl-3 pr-5 text-right rounded-r-lg w-44 font-semibold">
                   Action
                 </th>
               </tr>
             </thead>
 
             <tbody>
-              {paginatedShares.length === 0 ? (
+              {sharesLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-20 text-center text-sm text-gray-400">
+                    Loading location shares...
+                  </td>
+                </tr>
+              ) : paginatedShares.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-20 text-center">
                     <div className="flex flex-col items-center justify-center gap-2.5 text-gray-400">
@@ -429,8 +456,8 @@ const LocationShareList = () => {
                         </span>
                       </td>
                       <td className="py-4 pl-3 pr-5 rounded-r-lg">
-                        <div className="flex items-center justify-end gap-4">
-                          {/* Pill Toggle Switch (matching reference toggle) */}
+                        <div className="flex items-center justify-end gap-3">
+                          {/* Pill Toggle Switch */}
                           <button
                             type="button"
                             role="switch"
@@ -442,7 +469,7 @@ const LocationShareList = () => {
                                 ? "Active — click to pause"
                                 : "Paused — click to activate"
                             }
-                            onClick={() => handleToggleActive(item.id)}
+                            onClick={() => handleToggleActive(item)}
                             className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                               isOn ? "bg-[#FEF0C7]" : "bg-gray-200"
                             }`}
@@ -456,10 +483,10 @@ const LocationShareList = () => {
                             />
                           </button>
 
-                          {/* Copy Share Link */}
+                          {/* Copy Live Tracking Link */}
                           <button
                             type="button"
-                            title="Copy Share Link"
+                            title="Copy Tracking Link"
                             onClick={() => handleCopyLink(item)}
                             className="p-1.5 rounded-lg text-gray-400 hover:text-[#fe8e1c] hover:bg-orange-50 transition cursor-pointer"
                           >
@@ -470,7 +497,18 @@ const LocationShareList = () => {
                             )}
                           </button>
 
-                          {/* Edit Pencil Action (matching reference) */}
+                          {/* Open Live Tracking Link */}
+                          <a
+                            href={buildShareUrl(item)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Open Live Tracking Link"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-[#fe8e1c] hover:bg-orange-50 transition"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                          </a>
+
+                          {/* Edit Pencil Action */}
                           <button
                             type="button"
                             title="Edit Location Share"
@@ -489,7 +527,7 @@ const LocationShareList = () => {
           </table>
         </div>
 
-        {/* Bottom Warm Progress Accent Track (matching reference bottom yellow/amber bar) */}
+        {/* Bottom Warm Progress Accent Track */}
         <div className="mt-6 pt-2">
           <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
             <div
@@ -505,9 +543,8 @@ const LocationShareList = () => {
         </div>
       </div>
 
-      {/* Footer Pagination Bar (exact layout matching reference screenshot) */}
+      {/* Footer Pagination Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 px-0.5">
-        {/* Left: Rows visible + Showing X of Y */}
         <div className="flex items-center gap-3 text-xs sm:text-[13px] text-gray-600">
           <span>Rows visible</span>
           <select
@@ -530,7 +567,6 @@ const LocationShareList = () => {
           </span>
         </div>
 
-        {/* Right: Prev / Page Numbers / Next */}
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -596,7 +632,6 @@ const LocationShareList = () => {
             </div>
 
             <form onSubmit={handleSaveModal} className="p-5 space-y-4">
-              {/* Vehicle Select */}
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
                   Vehicle
@@ -621,7 +656,6 @@ const LocationShareList = () => {
                 </select>
               </div>
 
-              {/* Start Time */}
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
                   Start Time (Bangladesh Time)
@@ -635,7 +669,6 @@ const LocationShareList = () => {
                 />
               </div>
 
-              {/* Expiry Time + Quick Presets */}
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
                   Expiry Time (Bangladesh Time)
@@ -662,7 +695,6 @@ const LocationShareList = () => {
                 </div>
               </div>
 
-              {/* Active Toggle */}
               <div className="flex items-center justify-between pt-1">
                 <span className="text-xs font-semibold text-gray-600">
                   Share Active
@@ -686,35 +718,40 @@ const LocationShareList = () => {
                 </button>
               </div>
 
-              {/* Share Link Preview when editing */}
               {editingShare && (
-                <div className="rounded-xl bg-gray-50 border border-gray-100 p-3 flex items-center justify-between gap-2">
-                  <span className="text-xs text-gray-500 truncate">
-                    {buildShareUrl(editingShare)}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0">
+                <div className="rounded-xl bg-gray-50 border border-gray-200/80 p-3 space-y-1.5">
+                  <div className="text-[11px] font-semibold text-gray-500">
+                    Live Tracking Link
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={buildShareUrl(editingShare)}
+                      onFocus={(e) => e.target.select()}
+                      className="flex-1 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs text-gray-700 focus:outline-none"
+                    />
                     <button
                       type="button"
                       onClick={() => handleCopyLink(editingShare)}
-                      className="p-1.5 rounded-lg text-gray-500 hover:text-[#fe8e1c] hover:bg-white transition cursor-pointer"
-                      title="Copy Link"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#fe8e1c] hover:bg-[#e57c0f] text-white text-xs font-semibold transition cursor-pointer shrink-0"
                     >
-                      <Copy className="w-3.5 h-3.5" />
+                      {copiedId === editingShare.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Copy
+                        </>
+                      )}
                     </button>
-                    <a
-                      href={buildShareUrl(editingShare)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-1.5 rounded-lg text-gray-500 hover:text-[#fe8e1c] hover:bg-white transition"
-                      title="Open Map Link"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
                   </div>
                 </div>
               )}
 
-              {/* Footer Actions */}
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
                 {editingShare ? (
                   <button
@@ -739,9 +776,10 @@ const LocationShareList = () => {
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#fe8e1c] hover:bg-[#e57c0f] shadow-xs transition cursor-pointer"
+                    disabled={saving}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#fe8e1c] hover:bg-[#e57c0f] disabled:opacity-60 shadow-xs transition cursor-pointer"
                   >
-                    {editingShare ? "Save Changes" : "Create Share"}
+                    {saving ? "Saving..." : editingShare ? "Save Changes" : "Create & Copy Link"}
                   </button>
                 </div>
               </div>
