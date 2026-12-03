@@ -16,6 +16,9 @@ export default function LogoutButton({ collapsed = false }) {
     }
     queryClient.clear();
     localStorage.clear();
+    try {
+      localStorage.setItem("vts_logout_event", String(Date.now()));
+    } catch {}
     navigate("/", { replace: true });
   };
 

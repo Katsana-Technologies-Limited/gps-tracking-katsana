@@ -21,10 +21,23 @@ const Login = () => {
   });
 
   useEffect(() => {
+    try {
+      const reason = window.sessionStorage.getItem("vts_logout_reason");
+      if (reason === "idle_timeout") {
+        window.sessionStorage.removeItem("vts_logout_reason");
+        toast.info("You were logged out due to 30 minutes of inactivity.");
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
     let cancelled = false;
     (async () => {
       const isAuthenticated = await checkVtsAuth();
       if (!cancelled && isAuthenticated) {
+        try {
+          window.localStorage.setItem("vts_last_activity_at", String(Date.now()));
+        } catch {}
         queryClient.setQueryData(["verifyAuthVts"], { status: "authenticated" });
         const searchParams = new URLSearchParams(window.location.search);
         const redirectUrl = searchParams.get("redirect") || "/dashboard";
@@ -53,6 +66,8 @@ const Login = () => {
         const vtsAuth = { id, username, company };
         try {
           window.localStorage.setItem("vts_auth", JSON.stringify(vtsAuth));
+          window.localStorage.setItem("vts_last_activity_at", String(Date.now()));
+          window.sessionStorage.removeItem("vts_logout_reason");
         } catch (error) {
           console.log(error);
         }
