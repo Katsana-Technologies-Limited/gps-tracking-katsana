@@ -113,11 +113,13 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
     return list;
   }, [VEHICLES, activeTab, query]);
 
-  // Initial selection: select all vehicles once on initial load if Redux has none yet,
-  // and prune any stale/suspended IMEIs no longer in VEHICLES.
+  // Initial selection: select all active (non-suspended) vehicles once on initial load,
+  // and prune any stale or suspended IMEIs so maps/reports only query active vehicles.
   useEffect(() => {
     if (VEHICLES.length === 0) return;
-    const validSet = new Set(VEHICLES.map((v) => v.imei).filter(Boolean));
+    const validSet = new Set(
+      VEHICLES.filter((v) => v.status !== "Suspended").map((v) => v.imei).filter(Boolean)
+    );
     if (isInitialMount.current) {
       isInitialMount.current = false;
       if (selected.length === 0) {
@@ -135,7 +137,10 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
   }, [VEHICLES, selected, selectedLastImei, dispatch]);
 
   const allFilteredImeis = useMemo(() => {
-    return filteredVehicles.map((v) => v.imei).filter(Boolean);
+    return filteredVehicles
+      .filter((v) => v.status !== "Suspended")
+      .map((v) => v.imei)
+      .filter(Boolean);
   }, [filteredVehicles]);
 
   const isAllSelected = useMemo(() => {
@@ -154,6 +159,8 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
 
   const toggleVehicle = (imei) => {
     if (!imei) return;
+    const target = VEHICLES.find((v) => v.imei === imei);
+    if (target?.status === "Suspended") return;
     const isCurrentlySelected = selected.includes(imei);
     const next = isCurrentlySelected
       ? selected.filter((item) => item !== imei)
@@ -240,7 +247,8 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
           <div className="text-center py-8 text-xs text-gray-400">No vehicles available</div>
         ) : (
           filteredVehicles.map((v) => {
-            const isSelected = selected.includes(v.imei);
+            const isSuspended = v.status === "Suspended";
+            const isSelected = !isSuspended && selected.includes(v.imei);
             const style = statusStyle[v.status] || {
               border: "border-gray-200",
               bg: "bg-white",
@@ -249,18 +257,21 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
             return (
               <div
                 key={v.id || v.imei}
-                onClick={() => toggleVehicle(v.imei)}
-                className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer select-none transition ${
-                  style.bg
-                } ${isSelected ? "border-orange-400 ring-1 ring-orange-400/30 shadow-xs" : "border-gray-200 hover:border-gray-300"}`}
+                onClick={() => !isSuspended && toggleVehicle(v.imei)}
+                className={`flex items-center justify-between gap-3 p-3 rounded-xl border select-none transition ${
+                  isSuspended
+                    ? "bg-red-50/40 border-red-200 opacity-75 cursor-not-allowed"
+                    : `${style.bg} cursor-pointer ${isSelected ? "border-orange-400 ring-1 ring-orange-400/30 shadow-xs" : "border-gray-200 hover:border-gray-300"}`
+                }`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <input
                     type="checkbox"
                     checked={isSelected}
+                    disabled={isSuspended}
                     onClick={(e) => e.stopPropagation()}
-                    onChange={() => toggleVehicle(v.imei)}
-                    className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400 cursor-pointer accent-orange-500 shrink-0"
+                    onChange={() => !isSuspended && toggleVehicle(v.imei)}
+                    className="w-4 h-4 rounded text-orange-500 focus:ring-orange-400 cursor-pointer disabled:cursor-not-allowed accent-orange-500 shrink-0"
                   />
                   <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center p-1 shrink-0">
                     <img

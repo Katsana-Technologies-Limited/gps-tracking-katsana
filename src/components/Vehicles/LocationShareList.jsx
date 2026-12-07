@@ -228,7 +228,7 @@ const LocationShareList = () => {
   };
 
   const openCreateModal = () => {
-    const defaultVeh = (customerVehicles || [])[0];
+    const defaultVeh = (customerVehicles || []).find((v) => !v?.suspended);
     const nowMs = Date.now();
     setEditingShare(null);
     setSelectedImei(String(defaultVeh?.imei || defaultVeh?.vts_device?.imei || ""));
@@ -643,7 +643,7 @@ const LocationShareList = () => {
                   className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#fe8e1c]/40 focus:border-[#fe8e1c]"
                 >
                   <option value="">Select a vehicle...</option>
-                  {(customerVehicles || []).map((v) => {
+                  {(customerVehicles || []).filter((v) => !v?.suspended).map((v) => {
                     const imei = String(v?.imei || v?.vts_device?.imei || "");
                     const subNo = v?.subscription_number || v?.subscription_id || "";
                     const vName = v?.vehicle_name || v?.registration_no || imei;
