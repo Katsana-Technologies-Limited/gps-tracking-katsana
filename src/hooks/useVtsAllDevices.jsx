@@ -21,7 +21,9 @@ const useVtsAllDevices = () => {
 
   const allDevices = useMemo(() => {
     if (!Array.isArray(allSubsData)) return [];
+    // Suspended / expired vehicles are never plotted on maps or used as live telemetry
     return allSubsData
+      .filter((sub) => sub && !sub.suspended && !sub.vts_device?.suspended)
       .map((sub) => sub.vts_device || sub)
       .filter((d) => d && typeof d === "object");
   }, [allSubsData]);
