@@ -113,15 +113,26 @@ const VehiclesStatusOption = ({ onStatsChange }) => {
     return list;
   }, [VEHICLES, activeTab, query]);
 
-  // Initial selection: select all vehicles once on initial load if Redux has none yet
+  // Initial selection: select all vehicles once on initial load if Redux has none yet,
+  // and prune any stale/suspended IMEIs no longer in VEHICLES.
   useEffect(() => {
-    if (VEHICLES.length > 0 && isInitialMount.current) {
+    if (VEHICLES.length === 0) return;
+    const validSet = new Set(VEHICLES.map((v) => v.imei).filter(Boolean));
+    if (isInitialMount.current) {
       isInitialMount.current = false;
-      if (selected.length > 0) return;
-      const allImeis = VEHICLES.map((v) => v.imei).filter(Boolean);
-      dispatch(setSelectedImeis(allImeis));
+      if (selected.length === 0) {
+        dispatch(setSelectedImeis(Array.from(validSet)));
+        return;
+      }
     }
-  }, [VEHICLES.length, dispatch]);
+    const pruned = selected.filter((im) => validSet.has(im));
+    if (pruned.length !== selected.length) {
+      dispatch(setSelectedImeis(pruned));
+      if (selectedLastImei && !validSet.has(selectedLastImei)) {
+        dispatch(setSelectedLastImei(pruned[pruned.length - 1] || null));
+      }
+    }
+  }, [VEHICLES, selected, selectedLastImei, dispatch]);
 
   const allFilteredImeis = useMemo(() => {
     return filteredVehicles.map((v) => v.imei).filter(Boolean);
